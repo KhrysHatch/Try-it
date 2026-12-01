@@ -1,0 +1,206 @@
+// tests.cpp — DSP + engine behaviour tests. Exit code != 0 on failure.
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "../Engine/DSP.h"
+#include "../Engine/Filters.h"
+#include "../Engine/SynthEngine.h"
+
+using namespace syn;
+
+static int failures = 0;
+#define CHECK(cond, ...) do { if (!(cond)) { ++failures; std::printf("FAIL: "); std::printf(__VA_ARGS__); std::printf("\n"); } else { std::printf("ok:   "); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
+
+static float db(float x) { return 20.0f * std::log10(std::fabs(x) + 1e-12f); }
+
+// steady-state amplitude of the ladder for a sine input
+static float ladderGain(float fsig, float fc, float fs, float res, float amp) {
+    MoogLadder l;
+    float f = std::tan(kPi * fc / fs), r = res * 4.4f;
+    int n = (int)(fs * 0.5f);
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float x = amp * std::sin(kTwoPi * fsig * (float)i / fs);
+        float y = l.process(x, f, r);
+        if (i > n / 2) peak = std::fmax(peak, std::fabs(y));
+    }
+    return peak / amp;
+}
+
+static float zeroCrossFreq(const std::vector<float>& x, float fs, size_t from, size_t to) {
+    int crossings = 0; size_t first = 0, last = 0;
+    for (size_t i = from + 1; i < to; ++i) {
+        if (x[i - 1] < 0.0f && x[i] >= 0.0f) {
+            if (crossings == 0) first = i;
+            last = i; ++crossings;
+        }
+    }
+    if (crossings < 2) return 0.0f;
+    return (float)(crossings - 1) * fs / (float)(last - first);
+}
+
+static std::vector<float> renderEngine(SynthEngine* e, int frames) {
+    std::vector<float> L(frames), R(frames);
+    for (int p = 0; p < frames; p += 256) synth_render(e, &L[p], &R[p], std::min(256, frames - p));
+    return L;
+}
+
+static int findPreset(const char* name) {
+    for (int i = 0; i < synth_preset_count(); ++i) if (std::string(synth_preset_name(i)) == name) return i;
+    return -1;
+}
+
+int main() {
+    const float fs = 96000.0f;
+
+    // ---- Ladder: small-signal response is a true 4-pole low-pass (-12 dB at fc).
+    {
+        float g = ladderGain(1000.0f, 1000.0f, fs, 0.0f, 0.01f);
+        CHECK(std::fabs(db(g) - (-12.04f)) < 1.0f, "ladder -12 dB at cutoff (got %.2f dB)", db(g));
+        float pass = ladderGain(100.0f, 1000.0f, fs, 0.0f, 0.01f);
+        CHECK(std::fabs(db(pass)) < 0.5f, "ladder passband flat (got %.2f dB)", db(pass));
+        float stop = ladderGain(8000.0f, 1000.0f, fs, 0.0f, 0.01f);
+        CHECK(db(stop) < -66.0f, "ladder 24 dB/oct slope: 3 oct above = %.1f dB (expect ~ -72)", db(stop));
+        float tuned = ladderGain(18000.0f, 18000.0f, fs, 0.0f, 0.01f);
+        CHECK(std::fabs(db(tuned) - (-12.04f)) < 1.5f, "ladder stays tuned near Nyquist via ZDF/prewarp (%.2f dB at 18k)", db(tuned));
+    }
+    // ---- Ladder: resonance causes the characteristic passband (bass) loss.
+    {
+        float g0 = ladderGain(60.0f, 1000.0f, fs, 0.0f, 0.01f);
+        float g1 = ladderGain(60.0f, 1000.0f, fs, 0.8f, 0.01f);
+        CHECK(db(g1) - db(g0) < -8.0f, "resonance thins the bass like the hardware (%.1f dB)", db(g1) - db(g0));
+    }
+    // ---- Ladder: self-oscillates at the cutoff frequency, bounded amplitude.
+    {
+        MoogLadder l;
+        float fc = 440.0f, f = std::tan(kPi * fc / fs);
+        std::vector<float> y((size_t)fs);
+        for (size_t i = 0; i < y.size(); ++i) y[i] = l.process(i == 0 ? 0.5f : 0.0f, f, 1.0f * 4.4f);
+        float hz = zeroCrossFreq(y, fs, y.size() / 2, y.size());
+        float pk = 0.0f; for (size_t i = y.size() / 2; i < y.size(); ++i) pk = std::fmax(pk, std::fabs(y[i]));
+        CHECK(std::fabs(hz - fc) / fc < 0.03f, "self-oscillation pitch %.1f Hz (target %.0f)", hz, fc);
+        CHECK(pk > 0.1f && pk < 3.0f, "self-oscillation amplitude bounded by tanh stages (%.2f)", pk);
+    }
+    // ---- Ladder: stays finite when abused.
+    {
+        MoogLadder l; bool ok = true; Rng r;
+        for (int i = 0; i < 200000; ++i) {
+            float fc = 20.0f + 40000.0f * r.unipolar();
+            float y = l.process(r.bipolar() * 50.0f, std::tan(kPi * std::fmin(fc, fs * 0.45f) / fs), 4.4f * r.unipolar() * 1.2f);
+            if (!std::isfinite(y)) { ok = false; break; }
+        }
+        CHECK(ok, "ladder stable under random huge input / modulation");
+    }
+    // ---- Half-band decimator.
+    {
+        auto through = [&](float hz) {
+            HalfbandDecimator d;
+            int n = 48000;
+            std::vector<float> in(n * 2), out(n);
+            for (int i = 0; i < n * 2; ++i) in[i] = (float)std::sin(2.0 * M_PI * std::fmod(hz * (double)i / 96000.0, 1.0));
+            d.process(in.data(), out.data(), n);
+            double ss = 0; for (int i = n / 2; i < n; ++i) ss += (double)out[i] * out[i];
+            return (float)(std::sqrt(ss / (n / 2)) * std::sqrt(2.0));  // RMS -> sine amplitude
+        };
+        CHECK(std::fabs(db(through(1000.0f))) < 0.1f, "decimator passband 1 kHz (%.2f dB)", db(through(1000.0f)));
+        CHECK(std::fabs(db(through(16000.0f))) < 0.5f, "decimator passband 16 kHz (%.2f dB)", db(through(16000.0f)));
+        CHECK(db(through(31000.0f)) < -70.0f, "decimator rejects 31 kHz image (%.1f dB)", db(through(31000.0f)));
+        CHECK(db(through(40000.0f)) < -70.0f, "decimator rejects 40 kHz image (%.1f dB)", db(through(40000.0f)));
+    }
+    // ---- Engine: every preset renders finite, bounded audio and goes silent after release.
+    {
+        bool allOk = true;
+        for (int i = 0; i < synth_preset_count(); ++i) {
+            SynthEngine* e = synth_create(48000.0);
+            synth_set_layer_preset(e, 0, i);
+            synth_midi(e, 0x90, 36, 127); synth_midi(e, 0x90, 60, 100); synth_midi(e, 0x90, 64, 100); synth_midi(e, 0x90, 67, 100);
+            auto a = renderEngine(e, 48000);
+            synth_midi(e, 0x80, 36, 0); synth_midi(e, 0x80, 60, 0); synth_midi(e, 0x80, 64, 0); synth_midi(e, 0x80, 67, 0);
+            renderEngine(e, 48000 * 8);
+            int voicesLeft = synth_active_voices(e);
+            float pk = 0, mx = 0; bool fin = true;
+            for (float v : a) { if (!std::isfinite(v)) fin = false; pk = std::fmax(pk, std::fabs(v)); }
+            auto tail = renderEngine(e, 4800);
+            for (float v : tail) mx = std::fmax(mx, std::fabs(v));
+            if (!fin || pk < 0.01f || pk > 1.0f || voicesLeft != 0 || mx > 1e-3f) {
+                allOk = false;
+                std::printf("   preset %s: finite=%d peak=%.3f voicesLeft=%d tail=%.5f\n", synth_preset_name(i), fin, pk, voicesLeft, mx);
+            }
+            synth_destroy(e);
+        }
+        CHECK(allOk, "all %d presets: finite, audible, bounded, release to silence", synth_preset_count());
+    }
+    // ---- Mono legato note stack: hold C1, press C2, release C2 -> back to C1.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_REVERB, 0.0f);
+        synth_midi(e, 0x90, 36, 100);
+        renderEngine(e, 24000);
+        synth_midi(e, 0x90, 48, 100);
+        auto hi = renderEngine(e, 24000);
+        synth_midi(e, 0x80, 48, 0);
+        auto lo = renderEngine(e, 24000);
+        float fHi = zeroCrossFreq(hi, 48000, 12000, 24000), fLo = zeroCrossFreq(lo, 48000, 12000, 24000);
+        CHECK(std::fabs(fHi - 130.8f) < 3.0f, "mono: second key sounds (%.1f Hz, want 130.8)", fHi);
+        CHECK(std::fabs(fLo - 65.4f) < 2.0f, "mono: releasing returns to held key (%.1f Hz, want 65.4)", fLo);
+        synth_destroy(e);
+    }
+    // ---- Layers + key split: a note above the split must not sound the bass layer.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_KEY_HIGH, 47);
+        synth_set_layer_preset(e, 1, findPreset("FM Tine EP"));
+        synth_set_layer_param(e, 1, SYNTH_LAYER_ENABLED, 1);
+        synth_set_layer_param(e, 1, SYNTH_LAYER_KEY_LOW, 48);
+        synth_midi(e, 0x90, 60, 100);
+        renderEngine(e, 2400);
+        CHECK(synth_active_voices(e) == 1, "split: key 60 sounds only the upper layer (%d voices)", synth_active_voices(e));
+        synth_midi(e, 0x90, 36, 100);
+        renderEngine(e, 2400);
+        CHECK(synth_active_voices(e) == 2, "split: key 36 adds the bass layer (%d voices)", synth_active_voices(e));
+        // 4 layers stacked
+        synth_set_layer_preset(e, 2, findPreset("String Ensemble"));
+        synth_set_layer_param(e, 2, SYNTH_LAYER_ENABLED, 1);
+        synth_set_layer_preset(e, 3, findPreset("Choir Aahs"));
+        synth_set_layer_param(e, 3, SYNTH_LAYER_ENABLED, 1);
+        synth_midi(e, 0x90, 72, 100);
+        renderEngine(e, 2400);
+        CHECK(synth_active_voices(e) == 5, "4 layers: key 72 stacks EP+strings+choir (%d voices total)", synth_active_voices(e));
+        synth_destroy(e);
+    }
+    // ---- Sustain pedal holds, release on pedal up.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("Warm Juno Pad"));
+        synth_midi(e, 0xB0, 64, 127);
+        synth_midi(e, 0x90, 60, 100);
+        renderEngine(e, 4800);
+        synth_midi(e, 0x80, 60, 0);
+        renderEngine(e, 48000 * 2);
+        CHECK(synth_active_voices(e) == 1, "sustain pedal holds the note after key up");
+        synth_midi(e, 0xB0, 64, 0);
+        renderEngine(e, 48000 * 6);
+        CHECK(synth_active_voices(e) == 0, "pedal up releases it");
+        synth_destroy(e);
+    }
+    // ---- Voice stealing / heavy load does not crash and stays bounded.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        for (int l = 0; l < 4; ++l) { synth_set_layer_preset(e, l, findPreset(l % 2 ? "Glass Bell Pad" : "Warm Juno Pad")); synth_set_layer_param(e, l, SYNTH_LAYER_ENABLED, 1); }
+        float pk = 0; bool fin = true;
+        for (int k = 0; k < 200; ++k) {
+            synth_midi(e, 0x90, (uint8_t)(30 + (k * 7) % 70), 127);
+            auto a = renderEngine(e, 256);
+            for (float v : a) { if (!std::isfinite(v)) fin = false; pk = std::fmax(pk, std::fabs(v)); }
+        }
+        CHECK(fin && pk <= 1.0f, "200 overlapping notes x 4 layers: finite, peak %.2f <= 1 (limiter)", pk);
+        synth_destroy(e);
+    }
+
+    std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
+    return failures ? 1 : 0;
+}

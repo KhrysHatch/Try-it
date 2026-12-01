@@ -1,0 +1,405 @@
+// SynthEngine.cpp — layers ("parts"), voice allocation, MIDI handling, mixing.
+#include "SynthEngine.h"
+
+#include <atomic>
+#include <new>
+
+#include "DSP.h"
+#include "Effects.h"
+#include "Preset.h"
+#include "Voice.h"
+
+namespace syn {
+
+const SineTable& sineTable() {
+    static const SineTable table;
+    return table;
+}
+
+// ------------------------------------------------------------------ SPSC queue
+struct Command {
+    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol };
+    Type type;
+    uint8_t a, b, c;
+    int32_t i;
+    float f;
+};
+
+template <int N>
+struct SpscQueue {
+    Command items[N];
+    std::atomic<uint32_t> head{0}, tail{0};
+    bool push(const Command& c) {
+        uint32_t t = tail.load(std::memory_order_relaxed);
+        uint32_t h = head.load(std::memory_order_acquire);
+        if (t - h >= (uint32_t)N) return false;  // full: drop
+        items[t % N] = c;
+        tail.store(t + 1, std::memory_order_release);
+        return true;
+    }
+    bool pop(Command& c) {
+        uint32_t h = head.load(std::memory_order_relaxed);
+        uint32_t t = tail.load(std::memory_order_acquire);
+        if (h == t) return false;
+        c = items[h % N];
+        head.store(h + 1, std::memory_order_release);
+        return true;
+    }
+};
+
+// ------------------------------------------------------------------ Part (layer)
+class Part {
+public:
+    static constexpr int kMaxVoices = 12;
+    static constexpr int kMaxBlock = 256;
+
+    // layer settings
+    bool enabled = false;
+    float volume = 0.8f, pan = 0.0f;
+    int octave = 0, transpose = 0, keyLow = 0, keyHigh = 127, channel = 0;
+    float reverbSend = 0.15f;
+
+    void init(float hostRate, int index) {
+        hostFs = hostRate;
+        fs = hostRate * 2.0f;
+        for (int v = 0; v < kMaxVoices; ++v) voices[v].init(fs, 0x1234567u * (uint32_t)(v + 1) + 0x9E37u * (uint32_t)(index + 1));
+        modfx.init(hostFs);
+        leslie.init(hostFs);
+        dc.setCutoff(6.0f, fs);
+        for (int i = 0; i < 128; ++i) noteMap[i] = -1;
+        setPreset(0);
+    }
+
+    void setPreset(int index) {
+        allSoundOff();
+        preset = presetAt(index);
+        reverbSend = preset.reverbSend;
+        modfx.mode = preset.chorus;
+        modfx.mix = preset.chorusMix;
+        modfx.reset(); leslie.reset(); decim.reset(); dc.reset();
+        satPrev = 0.0f;
+    }
+
+    void setParam(int param, float v) {
+        switch (param) {
+            case SYNTH_LAYER_ENABLED: { bool e = v > 0.5f; if (!e && enabled) allNotesOff(); enabled = e; break; }
+            case SYNTH_LAYER_VOLUME: volume = clampf(v, 0.0f, 1.0f); break;
+            case SYNTH_LAYER_PAN: pan = clampf(v, -1.0f, 1.0f); break;
+            case SYNTH_LAYER_OCTAVE: allNotesOff(); octave = (int)std::lround(clampf(v, -3, 3)); break;
+            case SYNTH_LAYER_TRANSPOSE: allNotesOff(); transpose = (int)std::lround(clampf(v, -24, 24)); break;
+            case SYNTH_LAYER_KEY_LOW: keyLow = (int)clampf(v, 0, 127); break;
+            case SYNTH_LAYER_KEY_HIGH: keyHigh = (int)clampf(v, 0, 127); break;
+            case SYNTH_LAYER_CHANNEL: channel = (int)clampf(v, 0, 16); break;
+            case SYNTH_LAYER_TONE: state.tone = clampf(v, -1.0f, 1.0f); break;
+            case SYNTH_LAYER_ATTACK: state.attackScale = std::pow(4.0f, clampf(v, -1.0f, 1.0f)); break;
+            case SYNTH_LAYER_RELEASE: state.releaseScale = std::pow(4.0f, clampf(v, -1.0f, 1.0f)); break;
+            case SYNTH_LAYER_REVERB: reverbSend = clampf(v, 0.0f, 1.0f); break;
+            default: break;
+        }
+    }
+
+    bool accepts(int ch) const { return enabled && (channel == 0 || channel == ch + 1); }
+
+    void noteOn(int ch, int key, int velocity) {
+        if (!accepts(ch) || key < keyLow || key > keyHigh) return;
+        int n = key + octave * 12 + transpose;
+        if (n < 0 || n > 127) return;
+        if (noteMap[key] >= 0) noteOff(ch, key);  // same key re-struck without off
+        noteMap[key] = n;
+        float vel = clampf((float)velocity / 127.0f, 0.0f, 1.0f);
+
+        if (preset.voiceMode == kPoly) {
+            Voice* v = allocate(n);
+            bool glide = preset.glide > 0.0f && (!preset.glideLegatoOnly || heldCount() > 0);
+            v->start(&preset, &state, n, vel, lastPitch, true, glide, ++ageCounter);
+            lastPitch = (float)n;
+        } else {
+            pushStack(n, vel);
+            Voice& v = voices[0];
+            bool othersHeld = stackSize > 1;
+            bool legato = preset.voiceMode == kLegato && othersHeld && v.active() && v.gate;
+            bool glide = preset.glide > 0.0f && (!preset.glideLegatoOnly || othersHeld);
+            v.start(&preset, &state, n, vel, lastPitch, !legato, glide, ++ageCounter);
+            lastPitch = (float)n;
+        }
+    }
+
+    void noteOff(int ch, int key) {
+        if (key < 0 || key > 127) return;
+        if (!(channel == 0 || channel == ch + 1)) return;
+        int n = noteMap[key];
+        if (n < 0) return;
+        noteMap[key] = -1;
+
+        if (preset.voiceMode == kPoly) {
+            for (auto& v : voices) {
+                if (v.note == n && v.gate) {
+                    if (sustain) { v.gate = false; v.sustained = true; }
+                    else v.release();
+                }
+            }
+        } else {
+            removeStack(n);
+            Voice& v = voices[0];
+            if (stackSize > 0) {
+                // fall back to the most recent key still held (legato, glides if set)
+                int back = stack[stackSize - 1];
+                if (v.note != back) v.start(&preset, &state, back, stackVel[stackSize - 1], lastPitch, preset.voiceMode == kMono, preset.glide > 0.0f, ++ageCounter);
+                lastPitch = (float)back;
+            } else if (v.note == n) {
+                if (sustain) { v.gate = false; v.sustained = true; }
+                else v.release();
+            }
+        }
+    }
+
+    void setSustain(int ch, bool on) {
+        if (!(channel == 0 || channel == ch + 1)) return;
+        sustain = on;
+        if (!on) for (auto& v : voices) if (v.sustained) { v.sustained = false; v.release(); }
+    }
+    void setModWheel(int ch, float v) {
+        if (!(channel == 0 || channel == ch + 1)) return;
+        state.modWheel = v;
+        leslie.fast = v > 0.5f;
+    }
+    void setBend(int ch, float v) {
+        if (!(channel == 0 || channel == ch + 1)) return;
+        state.pitchBend = v;
+    }
+
+    void allNotesOff() {
+        for (int i = 0; i < 128; ++i) noteMap[i] = -1;
+        stackSize = 0; sustain = false;
+        for (auto& v : voices) { v.sustained = false; if (v.gate) v.release(); }
+    }
+    void allSoundOff() {
+        allNotesOff();
+        for (auto& v : voices) v.kill();
+    }
+
+    int activeVoices() const { int c = 0; for (auto& v : voices) if (v.active()) ++c; return c; }
+
+    // Render n host frames (n <= kMaxBlock), mix into L/R and the reverb send bus.
+    void render(float* L, float* R, float* sendL, float* sendR, int n) {
+        if (!enabled && activeVoices() == 0) return;
+        const int n2 = n * 2;
+        std::memset(os, 0, sizeof(float) * (size_t)n2);
+        bool any = false;
+        for (auto& v : voices) if (v.active()) { v.render(os, n2); any = true; }
+        if (!any && tailSamples <= 0) return;
+        tailSamples = any ? (int)(hostFs * 3.0f) : tailSamples - n;
+
+        // output stage saturation + DC block (still oversampled)
+        if (preset.postSat > 0.0f) {
+            for (int i = 0; i < n2; ++i) os[i] = dc.process(warmSat(os[i], preset.postSat));
+        }
+        decim.process(os, mono, n);
+
+        if (preset.chorus == kLeslie) leslie.process(mono, wl, wr, n);
+        else modfx.process(mono, wl, wr, n);
+
+        // equal-power pan, layer volume (squared for a natural fader law)
+        float p = (pan + 1.0f) * 0.25f * kPi;
+        float vol = volume * volume * 1.4f * preset.level;
+        float gl = std::cos(p) * vol * 1.41421f, gr = std::sin(p) * vol * 1.41421f;
+        for (int i = 0; i < n; ++i) {
+            float l = wl[i] * gl, r = wr[i] * gr;
+            L[i] += l; R[i] += r;
+            sendL[i] += l * reverbSend; sendR[i] += r * reverbSend;
+        }
+    }
+
+private:
+    float hostFs = 48000.0f, fs = 96000.0f;
+    Preset preset;
+    PartState state;
+    Voice voices[kMaxVoices];
+    HalfbandDecimator decim;
+    DCBlocker dc;
+    ModFX modfx;
+    Leslie leslie;
+    float satPrev = 0.0f;
+    int tailSamples = 0;
+
+    int noteMap[128];
+    bool sustain = false;
+    uint32_t ageCounter = 0;
+    float lastPitch = 48.0f;
+
+    int stack[16], stackSize = 0;
+    float stackVel[16];
+
+    float os[kMaxBlock * 2];
+    float mono[kMaxBlock], wl[kMaxBlock], wr[kMaxBlock];
+
+    int heldCount() const { int c = 0; for (auto& v : voices) if (v.gate && v.active()) ++c; return c; }
+
+    void pushStack(int n, float vel) {
+        removeStack(n);
+        if (stackSize == 16) { for (int i = 1; i < 16; ++i) { stack[i - 1] = stack[i]; stackVel[i - 1] = stackVel[i]; } stackSize--; }
+        stack[stackSize] = n; stackVel[stackSize] = vel; stackSize++;
+    }
+    void removeStack(int n) {
+        for (int i = 0; i < stackSize; ++i) {
+            if (stack[i] == n) {
+                for (int j = i + 1; j < stackSize; ++j) { stack[j - 1] = stack[j]; stackVel[j - 1] = stackVel[j]; }
+                stackSize--; return;
+            }
+        }
+    }
+
+    Voice* allocate(int n) {
+        const int limit = std::min(std::max(preset.polyphony, 1), kMaxVoices);
+        // 1. same note already sounding (re-strike) — reuse it, like a real key
+        for (int i = 0; i < limit; ++i) if (voices[i].note == n && voices[i].active()) return &voices[i];
+        // 2. a free voice
+        for (int i = 0; i < limit; ++i) if (!voices[i].active()) return &voices[i];
+        // 3. the quietest released voice, 4. otherwise the oldest held one
+        Voice* best = nullptr; float bestLevel = 1e9f;
+        for (int i = 0; i < limit; ++i) {
+            if (!voices[i].gate && !voices[i].sustained && voices[i].ampLevel() < bestLevel) { bestLevel = voices[i].ampLevel(); best = &voices[i]; }
+        }
+        if (best) return best;
+        for (int i = 0; i < limit; ++i) if (!voices[i].gate && voices[i].ampLevel() < bestLevel) { bestLevel = voices[i].ampLevel(); best = &voices[i]; }
+        if (best) return best;
+        best = &voices[0];
+        for (int i = 1; i < limit; ++i) if (voices[i].age < best->age) best = &voices[i];
+        return best;
+    }
+};
+
+}  // namespace syn
+
+using namespace syn;
+
+// ------------------------------------------------------------------ Engine
+struct SynthEngine {
+    float fs = 48000.0f;
+    Part parts[SYNTH_NUM_LAYERS];
+    Reverb reverb;
+    SpscQueue<1024> midiQ;
+    SpscQueue<512> uiQ;
+    float master = 0.7f;
+    float limGain = 1.0f;
+    std::atomic<float> peak{0.0f};
+    std::atomic<int32_t> voices{0};
+    float L[Part::kMaxBlock], R[Part::kMaxBlock], sL[Part::kMaxBlock], sR[Part::kMaxBlock];
+
+    void handleMidi(uint8_t status, uint8_t d1, uint8_t d2) {
+        const int type = status & 0xF0, ch = status & 0x0F;
+        switch (type) {
+            case 0x90:
+                if (d2 > 0) { for (auto& p : parts) p.noteOn(ch, d1, d2); break; }
+                [[fallthrough]];
+            case 0x80: for (auto& p : parts) p.noteOff(ch, d1); break;
+            case 0xB0:
+                if (d1 == 1) for (auto& p : parts) p.setModWheel(ch, d2 / 127.0f);
+                else if (d1 == 64) for (auto& p : parts) p.setSustain(ch, d2 >= 64);
+                else if (d1 == 120) for (auto& p : parts) p.allSoundOff();
+                else if (d1 == 123 || d1 == 121) for (auto& p : parts) p.allNotesOff();
+                break;
+            case 0xE0: {
+                int v = ((int)d2 << 7) | d1;
+                float b = (float)(v - 8192) / 8192.0f;
+                for (auto& p : parts) p.setBend(ch, clampf(b, -1.0f, 1.0f));
+                break;
+            }
+            default: break;
+        }
+    }
+
+    void apply(const Command& c) {
+        switch (c.type) {
+            case Command::Midi: handleMidi(c.a, c.b, c.c); break;
+            case Command::NoteOn: handleMidi(0x90, c.a, c.b); break;
+            case Command::NoteOff: handleMidi(0x80, c.a, 0); break;
+            case Command::ModWheel: for (auto& p : parts) p.setModWheel(0, c.f); break;
+            case Command::Bend: for (auto& p : parts) p.setBend(0, c.f); break;
+            case Command::AllOff: for (auto& p : parts) p.allSoundOff(); break;
+            case Command::LayerPreset: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setPreset(c.i); break;
+            case Command::LayerParam: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setParam(c.i, c.f); break;
+            case Command::MasterVol: master = clampf(c.f, 0.0f, 1.0f); break;
+        }
+    }
+
+    void render(float* outL, float* outR, int frames) {
+        Command c;
+        while (uiQ.pop(c)) apply(c);
+        while (midiQ.pop(c)) apply(c);
+
+        float pk = 0.0f;
+        int done = 0;
+        const float rel = std::exp(-1.0f / (0.12f * fs));
+        while (done < frames) {
+            int n = std::min(frames - done, (int)Part::kMaxBlock);
+            std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n);
+            std::memset(sL, 0, sizeof(float) * (size_t)n); std::memset(sR, 0, sizeof(float) * (size_t)n);
+            for (auto& p : parts) p.render(L, R, sL, sR, n);
+            reverb.process(sL, sR, L, R, n);
+            // master: gain + transparent peak limiter + safety soft clip
+            for (int i = 0; i < n; ++i) {
+                float l = L[i] * master, r = R[i] * master;
+                float a = std::max(std::fabs(l), std::fabs(r));
+                float target = a > 0.92f ? 0.92f / a : 1.0f;
+                if (target < limGain) limGain = target; else limGain = target + (limGain - target) * rel;
+                l = clampf(l * limGain, -0.98f, 0.98f); r = clampf(r * limGain, -0.98f, 0.98f);
+                outL[done + i] = l; outR[done + i] = r;
+                pk = std::max(pk, std::max(std::fabs(l), std::fabs(r)));
+            }
+            done += n;
+        }
+        peak.store(pk, std::memory_order_relaxed);
+        int v = 0; for (auto& p : parts) v += p.activeVoices();
+        voices.store(v, std::memory_order_relaxed);
+    }
+};
+
+extern "C" {
+
+SynthEngine* synth_create(double sampleRate) {
+    (void)sineTable();
+    SynthEngine* e = new (std::nothrow) SynthEngine();
+    if (!e) return nullptr;
+    e->fs = (float)sampleRate;
+    for (int i = 0; i < SYNTH_NUM_LAYERS; ++i) e->parts[i].init(e->fs, i);
+    e->parts[0].enabled = true;
+    e->reverb.init(e->fs);
+    return e;
+}
+
+void synth_destroy(SynthEngine* e) { delete e; }
+
+void synth_render(SynthEngine* e, float* l, float* r, int32_t frames) {
+    if (!e) { std::memset(l, 0, sizeof(float) * (size_t)frames); std::memset(r, 0, sizeof(float) * (size_t)frames); return; }
+    e->render(l, r, frames);
+}
+
+static inline void pushUI(SynthEngine* e, Command c) { if (e) e->uiQ.push(c); }
+
+void synth_midi(SynthEngine* e, uint8_t status, uint8_t d1, uint8_t d2) {
+    if (!e) return;
+    Command c{Command::Midi, status, d1, d2, 0, 0.0f};
+    e->midiQ.push(c);
+}
+void synth_note_on(SynthEngine* e, int32_t note, int32_t vel) { pushUI(e, {Command::NoteOn, (uint8_t)note, (uint8_t)vel, 0, 0, 0}); }
+void synth_note_off(SynthEngine* e, int32_t note) { pushUI(e, {Command::NoteOff, (uint8_t)note, 0, 0, 0, 0}); }
+void synth_mod_wheel(SynthEngine* e, float v) { pushUI(e, {Command::ModWheel, 0, 0, 0, 0, v}); }
+void synth_pitch_bend(SynthEngine* e, float v) { pushUI(e, {Command::Bend, 0, 0, 0, 0, v}); }
+void synth_all_notes_off(SynthEngine* e) { pushUI(e, {Command::AllOff, 0, 0, 0, 0, 0}); }
+void synth_set_layer_preset(SynthEngine* e, int32_t layer, int32_t idx) {
+    pushUI(e, {Command::LayerPreset, (uint8_t)layer, 0, 0, idx, 0});
+}
+void synth_set_layer_param(SynthEngine* e, int32_t layer, int32_t param, float v) {
+    pushUI(e, {Command::LayerParam, (uint8_t)layer, 0, 0, param, v});
+}
+void synth_set_master_volume(SynthEngine* e, float v) { pushUI(e, {Command::MasterVol, 0, 0, 0, 0, v}); }
+
+int32_t synth_preset_count(void) { return presetCount(); }
+const char* synth_preset_name(int32_t i) { return (i >= 0 && i < presetCount()) ? presetAt(i).name : ""; }
+const char* synth_preset_category(int32_t i) { return (i >= 0 && i < presetCount()) ? presetAt(i).category : ""; }
+float synth_preset_default_reverb(int32_t i) { return (i >= 0 && i < presetCount()) ? presetAt(i).reverbSend : 0.0f; }
+float synth_output_peak(SynthEngine* e) { return e ? e->peak.load(std::memory_order_relaxed) : 0.0f; }
+int32_t synth_active_voices(SynthEngine* e) { return e ? e->voices.load(std::memory_order_relaxed) : 0; }
+
+}  // extern "C"

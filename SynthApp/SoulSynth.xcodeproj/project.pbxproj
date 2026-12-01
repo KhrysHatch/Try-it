@@ -1,0 +1,322 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A05C05AAB9928C4A12355F39 /* SoulSynthApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E90B59041D195CC2F5A6215 /* SoulSynthApp.swift */; };
+		62ADFAF7EDC910F8379C61C6 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */; };
+		61F831E76C9A0D98F129AAA0 /* LayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 747856BF2F3CA332D470AC45 /* LayerViews.swift */; };
+		19D20F8DACC791EB5FDC21E9 /* KeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F4CCB809E199A35D578B2CC /* KeyboardView.swift */; };
+		A90D8C2E0B08ECCD8690775B /* BluetoothMIDIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB505A47C6175FC63D4105D /* BluetoothMIDIView.swift */; };
+		8314905889F087BB279059C2 /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6A612195D5222D99274241 /* AudioEngine.swift */; };
+		B86BCF733457879C01E9390E /* MIDIManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E432F923B06835DFB96C228 /* MIDIManager.swift */; };
+		FAB24D62B3A8F02837F7612A /* SynthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 259B4484BFE5FF1B0DF581CD /* SynthModel.swift */; };
+		5F4ABA5DD29ABF9C83FEB832 /* SynthEngine.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3CBFABB6DD1C9FC79DAD8FBB /* SynthEngine.cpp */; };
+		FBC2600AA02F36CAE433E7CA /* Presets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4931671BBC86C023432B5B2D /* Presets.cpp */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		7F6D01D6546BCD07518D8398 /* SoulSynth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SoulSynth.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2E90B59041D195CC2F5A6215 /* SoulSynthApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SoulSynthApp.swift"; sourceTree = "<group>"; };
+		1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContentView.swift"; sourceTree = "<group>"; };
+		747856BF2F3CA332D470AC45 /* LayerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LayerViews.swift"; sourceTree = "<group>"; };
+		3F4CCB809E199A35D578B2CC /* KeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyboardView.swift"; sourceTree = "<group>"; };
+		CAB505A47C6175FC63D4105D /* BluetoothMIDIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothMIDIView.swift"; sourceTree = "<group>"; };
+		6D6A612195D5222D99274241 /* AudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioEngine.swift"; sourceTree = "<group>"; };
+		9E432F923B06835DFB96C228 /* MIDIManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MIDIManager.swift"; sourceTree = "<group>"; };
+		259B4484BFE5FF1B0DF581CD /* SynthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SynthModel.swift"; sourceTree = "<group>"; };
+		25719EB6A2DF3DEFAD2D44AF /* Synth-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Synth-Bridging-Header.h"; sourceTree = "<group>"; };
+		7ECA4F52C504D53520A02786 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		3CBFABB6DD1C9FC79DAD8FBB /* SynthEngine.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "SynthEngine.cpp"; sourceTree = "<group>"; };
+		4931671BBC86C023432B5B2D /* Presets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Presets.cpp"; sourceTree = "<group>"; };
+		0860EDBF1577239F9DB49E3E /* SynthEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "SynthEngine.h"; sourceTree = "<group>"; };
+		2F754AE0C66ECDEE6EFE0670 /* DSP.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "DSP.h"; sourceTree = "<group>"; };
+		CD845685AEFFC45411725BE0 /* Filters.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Filters.h"; sourceTree = "<group>"; };
+		08499EDB8D3C3702CBCA14C2 /* Voice.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Voice.h"; sourceTree = "<group>"; };
+		83428B958627738746D417E4 /* Effects.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Effects.h"; sourceTree = "<group>"; };
+		3A4EDD65AA77208CA414B0FD /* Preset.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Preset.h"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2B731CEFC6751AAE0EC69B98 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				20F4BD606C0F6D1645AE4919 /* SynthApp */,
+				E4495CFF5C580DA3960289FC /* Engine */,
+				86024CAD1E83101D97359D73 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		20F4BD606C0F6D1645AE4919 /* SynthApp */ = {
+			isa = PBXGroup;
+			children = (
+				2E90B59041D195CC2F5A6215 /* SoulSynthApp.swift */,
+				1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */,
+				747856BF2F3CA332D470AC45 /* LayerViews.swift */,
+				3F4CCB809E199A35D578B2CC /* KeyboardView.swift */,
+				CAB505A47C6175FC63D4105D /* BluetoothMIDIView.swift */,
+				6D6A612195D5222D99274241 /* AudioEngine.swift */,
+				9E432F923B06835DFB96C228 /* MIDIManager.swift */,
+				259B4484BFE5FF1B0DF581CD /* SynthModel.swift */,
+				25719EB6A2DF3DEFAD2D44AF /* Synth-Bridging-Header.h */,
+				7ECA4F52C504D53520A02786 /* Info.plist */,
+			);
+			path = SynthApp;
+			sourceTree = "<group>";
+		};
+		E4495CFF5C580DA3960289FC /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				3CBFABB6DD1C9FC79DAD8FBB /* SynthEngine.cpp */,
+				4931671BBC86C023432B5B2D /* Presets.cpp */,
+				0860EDBF1577239F9DB49E3E /* SynthEngine.h */,
+				2F754AE0C66ECDEE6EFE0670 /* DSP.h */,
+				CD845685AEFFC45411725BE0 /* Filters.h */,
+				08499EDB8D3C3702CBCA14C2 /* Voice.h */,
+				83428B958627738746D417E4 /* Effects.h */,
+				3A4EDD65AA77208CA414B0FD /* Preset.h */,
+			);
+			path = ../Engine;
+			sourceTree = "<group>";
+		};
+		86024CAD1E83101D97359D73 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7F6D01D6546BCD07518D8398 /* SoulSynth.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* SoulSynth */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 84BD75DECF42B745CB4F39AA /* Build configuration list for PBXNativeTarget "SoulSynth" */;
+			buildPhases = (
+				F2AB5FB218DA8B84623F4557 /* Sources */,
+				4F6F5CC3FCCF73F75AE9CCF4 /* Frameworks */,
+				55B558C7EF820E6E00E5993B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SoulSynth;
+			productName = SoulSynth;
+			productReference = 7F6D01D6546BCD07518D8398 /* SoulSynth.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = C33C66E28B3501D071CFB88C /* Build configuration list for PBXProject "SoulSynth" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 2B731CEFC6751AAE0EC69B98;
+			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* SoulSynth */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		55B558C7EF820E6E00E5993B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F2AB5FB218DA8B84623F4557 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A05C05AAB9928C4A12355F39 /* SoulSynthApp.swift in Sources */,
+				62ADFAF7EDC910F8379C61C6 /* ContentView.swift in Sources */,
+				61F831E76C9A0D98F129AAA0 /* LayerViews.swift in Sources */,
+				19D20F8DACC791EB5FDC21E9 /* KeyboardView.swift in Sources */,
+				A90D8C2E0B08ECCD8690775B /* BluetoothMIDIView.swift in Sources */,
+				8314905889F087BB279059C2 /* AudioEngine.swift in Sources */,
+				B86BCF733457879C01E9390E /* MIDIManager.swift in Sources */,
+				FAB24D62B3A8F02837F7612A /* SynthModel.swift in Sources */,
+				5F4ABA5DD29ABF9C83FEB832 /* SynthEngine.cpp in Sources */,
+				FBC2600AA02F36CAE433E7CA /* Presets.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		6F0B85FC643AF9C218F627EA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1B05A9D10F61E514E88AF240 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = NO;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FA7C752E798F561D7D156D98 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GCC_OPTIMIZATION_LEVEL = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../Engine";
+				INFOPLIST_FILE = SynthApp/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Soul Synth";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Bluetooth is used to connect wireless MIDI keyboards and controllers.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "SynthApp/Synth-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		22F75101C717335ACF4089A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GCC_OPTIMIZATION_LEVEL = 3;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../Engine";
+				INFOPLIST_FILE = SynthApp/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Soul Synth";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Bluetooth is used to connect wireless MIDI keyboards and controllers.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "SynthApp/Synth-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C33C66E28B3501D071CFB88C /* Build configuration list for PBXProject "SoulSynth" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6F0B85FC643AF9C218F627EA /* Debug */,
+				1B05A9D10F61E514E88AF240 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		84BD75DECF42B745CB4F39AA /* Build configuration list for PBXNativeTarget "SoulSynth" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA7C752E798F561D7D156D98 /* Debug */,
+				22F75101C717335ACF4089A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}
