@@ -514,12 +514,238 @@ void buildSynths(Preset* out, int& n) {
     }
 }
 
+// ============================================================== EXPANSION 1 (16 sounds)
+// Designed around what the first set was missing for gospel / R&B / neo-soul, and to
+// sit well under the arpeggiator. p.level values are loudness-matched (LUFS).
+void buildExpansion1(Preset* out, int& n) {
+    // ---------------- Bass
+    {   // Modern R&B sub: a sine with a little filtered saw on top and warm output
+        // saturation — the harmonics make it audible on phones while staying deep.
+        Preset p = analog("Modern R&B Sub", "Bass");
+        p.osc[0] = osc(kSine, 1.0f);
+        p.osc[1] = osc(kSaw, 0.25f, 0.0f, 2.0f);
+        p.drift = 1.0f;
+        p.filter = kLadder24; p.cutoff = 340.0f; p.reso = 0.05f; p.drive = 1.2f;
+        p.envAmt = 1.2f; p.keyTrack = 0.5f; p.velToFilter = 0.5f;
+        p.filterEnv = env(0.001f, 0.25f, 0.2f, 0.12f);
+        p.ampEnv = env(0.002f, 2.0f, 0.85f, 0.12f);
+        p.voiceMode = kLegato; p.polyphony = 1; p.glide = 0.05f; p.glideLegatoOnly = true;
+        p.postSat = 0.35f; p.reverbSend = 0.02f; p.wheelVibrato = 0.15f;
+        p.level = 0.495f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // FM wood bass: plucked, decaying "upright-ish" FM — the 90s quiet-storm bass.
+        Preset p = fm("FM Wood Bass", "Bass");
+        p.algorithm = kAlgBranch;
+        p.op[0] = op(1.0f, 0.95f, env(0.002f, 1.8f, 0.0f, 0.12f), 0.4f);
+        p.op[1] = op(1.0f, 1.4f, env(0.001f, 0.3f, 0.1f, 0.1f), 0.8f);
+        p.op[2] = op(3.0f, 0.6f, env(0.001f, 0.08f, 0.0f, 0.05f), 0.9f);
+        p.op[3] = op(1.0f, 0.4f, env(0.001f, 0.4f, 0.0f, 0.1f), 0.6f);
+        p.fmFeedback = 0.8f;
+        p.voiceMode = kPoly; p.polyphony = 4;
+        p.reverbSend = 0.04f; p.wheelVibrato = 0.15f;
+        p.level = 0.902f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Pulse funk bass: narrow pulse + sub, resonant snap, punchy phase-reset.
+        Preset p = analog("Pulse Funk Bass", "Bass");
+        p.osc[0] = osc(kPulse, 0.85f, 0.0f, 0.0f, 0.25f);
+        p.subLevel = 0.4f;
+        p.oscReset = true; p.drift = 1.5f;
+        p.filter = kLadder24; p.cutoff = 160.0f; p.reso = 0.4f; p.drive = 1.2f; p.bassComp = 0.6f;
+        p.envAmt = 3.6f; p.keyTrack = 0.33f; p.velToFilter = 1.0f;
+        p.filterEnv = env(0.001f, 0.16f, 0.05f, 0.1f);
+        p.ampEnv = env(0.001f, 0.8f, 0.6f, 0.06f);
+        p.velToAmp = 0.5f;
+        p.voiceMode = kLegato; p.polyphony = 1;
+        p.postSat = 0.15f; p.reverbSend = 0.03f;
+        p.level = 0.832f;  // loudness-matched
+        out[n++] = p;
+    }
+    // ---------------- Keys
+    {   // Reed EP: FM pairs voiced for the reedy, barking electric piano of 70s soul.
+        Preset p = fm("Reed EP", "Keys");
+        p.algorithm = kAlgPairs;
+        p.op[0] = op(1.0f, 0.6f, env(0.001f, 3.0f, 0.0f, 0.25f), 0.5f);
+        p.op[1] = op(1.0f, 2.2f, env(0.001f, 0.9f, 0.15f, 0.25f), 0.95f, 0.3f);
+        p.op[2] = op(1.0f, 0.2f, env(0.001f, 1.5f, 0.0f, 0.25f), 0.5f, 0.0f, 0.3f);
+        p.op[3] = op(3.0f, 1.2f, env(0.001f, 0.25f, 0.0f, 0.15f), 0.9f, 0.3f);
+        p.polyphony = 16;
+        p.chorus = kChorusOff; p.reverbSend = 0.18f;
+        p.level = 0.708f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Bright DX piano: the brighter, glassier cousin of the tine EP — cuts through a band.
+        Preset p = fm("Bright DX Piano", "Keys");
+        p.algorithm = kAlgPairs;
+        p.op[0] = op(1.0f, 0.5f, env(0.001f, 4.5f, 0.0f, 0.4f), 0.45f);
+        p.op[1] = op(1.0f, 1.6f, env(0.001f, 2.0f, 0.2f, 0.4f), 0.9f, 0.25f);
+        p.op[2] = op(1.0f, 0.3f, env(0.001f, 2.0f, 0.0f, 0.35f), 0.5f, 0.0f, -0.6f);
+        p.op[3] = op(14.0f, 2.4f, env(0.001f, 0.2f, 0.0f, 0.1f), 0.95f, 0.3f);
+        p.polyphony = 16;
+        p.chorus = kChorusI; p.chorusMix = 0.45f; p.reverbSend = 0.22f;
+        p.level = 0.684f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Jazz organ 838: the classic "83 8000 000" with third-harmonic percussion — the
+        // churchy, talking registration for comping and runs.
+        Preset p; p.name = "Jazz Organ 838"; p.category = "Keys"; p.engine = EngineType::Organ;
+        float d[9] = {8, 3, 8, 0, 0, 0, 0, 0, 0};
+        for (int i = 0; i < 9; ++i) p.drawbars[i] = d[i];
+        p.percussion = 0.65f; p.percHarmonic = 3.0f; p.percDecay = 0.22f; p.keyClick = 0.5f;
+        p.ampEnv = env(0.002f, 0.1f, 1.0f, 0.03f);
+        p.polyphony = 16; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
+        p.chorus = kLeslie; p.postSat = 0.4f; p.reverbSend = 0.1f;
+        p.level = 0.403f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Ballad organ: soft "00 8400 000" flutes on a slow Leslie — under a singer.
+        Preset p; p.name = "Ballad Organ"; p.category = "Keys"; p.engine = EngineType::Organ;
+        float d[9] = {0, 0, 8, 4, 0, 0, 0, 0, 0};
+        for (int i = 0; i < 9; ++i) p.drawbars[i] = d[i];
+        p.percussion = 0.0f; p.keyClick = 0.2f;
+        p.ampEnv = env(0.01f, 0.1f, 1.0f, 0.06f);
+        p.polyphony = 16; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
+        p.chorus = kLeslie; p.postSat = 0.15f; p.reverbSend = 0.25f;
+        p.level = 0.624f;  // loudness-matched
+        out[n++] = p;
+    }
+    // ---------------- Pads
+    {   // Dark analog strings: detuned saws through a gentle 2-pole filter + ensemble.
+        Preset p = analog("Dark Analog Strings", "Pads");
+        p.osc[0] = osc(kSaw, 0.55f, 0.0f, -8.0f);
+        p.osc[1] = osc(kSaw, 0.55f, 0.0f, 8.0f);
+        p.drift = 1.5f;
+        p.filter = kSVFLow; p.cutoff = 1400.0f; p.reso = 0.1f; p.drive = 0.6f; p.keyTrack = 0.5f;
+        p.ampEnv = env(0.45f, 1.0f, 1.0f, 1.2f);
+        p.velToAmp = 0.25f; p.polyphony = 16; p.wheelVibrato = 0.15f;
+        p.chorus = kEnsemble; p.chorusMix = 0.75f; p.reverbSend = 0.4f;
+        p.level = 0.525f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Choir oohs: the formant filter parked on "oo/oh" — softer and darker than the aahs.
+        Preset p = analog("Choir Oohs", "Pads");
+        p.osc[0] = osc(kSaw, 0.55f, 0.0f, -5.0f);
+        p.osc[1] = osc(kSaw, 0.55f, 0.0f, 5.0f);
+        p.osc[2] = osc(kTriangle, 0.3f);
+        p.noise = 0.04f; p.unisonSpread = 5.0f; p.drift = 3.0f;
+        p.filter = kFormant; p.vowel = 0.18f; p.vowelLfo = 0.03f; p.drive = 1.0f;
+        p.lfoRate = 4.6f; p.vibrato = 0.1f; p.lfoDelay = 0.4f; p.wheelVibrato = 0.0f;
+        p.ampEnv = env(0.5f, 1.0f, 1.0f, 1.3f);
+        p.velToAmp = 0.3f; p.polyphony = 16;
+        p.chorus = kEnsemble; p.chorusMix = 0.55f; p.reverbSend = 0.5f;
+        p.level = 0.501f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Shimmer pad: root + octave + octave-and-a-fifth saws, slow swell, long tail —
+        // the worship pad.
+        Preset p = analog("Shimmer Pad", "Pads");
+        p.osc[0] = osc(kSaw, 0.45f);
+        p.osc[1] = osc(kSaw, 0.3f, 12.0f, 7.0f);
+        p.osc[2] = osc(kSaw, 0.15f, 19.0f, -6.0f);
+        p.drift = 2.0f;
+        p.filter = kSVFLow; p.cutoff = 3000.0f; p.reso = 0.1f; p.drive = 0.6f; p.keyTrack = 0.4f;
+        p.ampEnv = env(1.2f, 1.0f, 1.0f, 3.0f);
+        p.velToAmp = 0.2f; p.polyphony = 16;
+        p.chorus = kChorusII; p.chorusMix = 0.7f; p.reverbSend = 0.6f;
+        p.level = 0.55f;  // loudness-matched
+        out[n++] = p;
+    }
+    // ---------------- Brass
+    {   // 80s poly stab: bright detuned saws with a fast filter "blat".
+        Preset p = analog("80s Poly Stab", "Brass");
+        p.osc[0] = osc(kSaw, 0.6f, 0.0f, -9.0f);
+        p.osc[1] = osc(kSaw, 0.6f, 0.0f, 9.0f);
+        p.osc[2] = osc(kPulse, 0.3f, -12.0f);
+        p.drift = 2.0f;
+        p.filter = kLadder24; p.cutoff = 700.0f; p.reso = 0.15f; p.drive = 1.1f;
+        p.envAmt = 2.6f; p.keyTrack = 0.7f; p.velToFilter = 0.9f;
+        p.filterEnv = env(0.002f, 0.25f, 0.3f, 0.2f);
+        p.ampEnv = env(0.003f, 0.35f, 0.4f, 0.15f);
+        p.polyphony = 16;
+        p.chorus = kChorusI; p.chorusMix = 0.4f; p.reverbSend = 0.25f;
+        p.level = 1.012f;  // loudness-matched
+        out[n++] = p;
+    }
+    // ---------------- Leads
+    {   // Funk saw lead: bright, driven saw with octave sparkle and a quick legato glide.
+        Preset p = analog("Funk Saw Lead", "Leads");
+        p.osc[0] = osc(kSaw, 0.9f);
+        p.osc[1] = osc(kSaw, 0.2f, 12.0f, 3.0f);
+        p.drift = 2.0f;
+        p.filter = kLadder24; p.cutoff = 1800.0f; p.reso = 0.3f; p.drive = 1.6f; p.bassComp = 0.5f;
+        p.envAmt = 1.2f; p.keyTrack = 0.5f; p.velToFilter = 0.6f;
+        p.filterEnv = env(0.002f, 0.3f, 0.6f, 0.2f);
+        p.ampEnv = env(0.003f, 1.0f, 1.0f, 0.15f);
+        p.voiceMode = kLegato; p.polyphony = 1; p.glide = 0.04f; p.glideLegatoOnly = true;
+        p.vibrato = 0.15f; p.lfoDelay = 0.3f; p.lfoRate = 5.5f;
+        p.postSat = 0.12f; p.reverbSend = 0.2f;
+        p.level = 0.495f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // FM bell lead: a singing FM tone with a bell-like edge for melodies and hooks.
+        Preset p = fm("FM Bell Lead", "Leads");
+        p.algorithm = kAlgStack;
+        p.op[0] = op(1.0f, 0.9f, env(0.002f, 2.0f, 0.7f, 0.3f), 0.4f);
+        p.op[1] = op(2.0f, 1.2f, env(0.001f, 0.8f, 0.4f, 0.3f), 0.8f, 0.2f);
+        p.op[2] = op(3.5f, 0.8f, env(0.001f, 0.3f, 0.0f, 0.2f), 0.9f, 0.2f);
+        p.op[3] = op(1.0f, 0.2f, env(0.001f, 1.0f, 0.3f, 0.3f), 0.5f);
+        p.fmFeedback = 0.5f;
+        p.voiceMode = kLegato; p.polyphony = 1; p.glide = 0.03f; p.glideLegatoOnly = true;
+        p.vibrato = 0.15f; p.lfoDelay = 0.35f; p.lfoRate = 5.4f;
+        p.chorus = kChorusI; p.chorusMix = 0.3f; p.reverbSend = 0.3f;
+        p.level = 0.537f;  // loudness-matched
+        out[n++] = p;
+    }
+    // ---------------- Plucks & bells (arpeggiator-friendly)
+    {   // Kalimba: an inharmonic FM "tine" (5.4:1) over a warm body — great arpeggiated.
+        Preset p = fm("Kalimba", "Plucks");
+        p.algorithm = kAlgPairs;
+        p.op[0] = op(1.0f, 0.6f, env(0.001f, 0.9f, 0.0f, 0.4f), 0.5f);
+        p.op[1] = op(5.4f, 0.8f, env(0.001f, 0.08f, 0.0f, 0.05f), 0.9f, 0.3f);
+        p.op[2] = op(1.0f, 0.25f, env(0.001f, 0.6f, 0.0f, 0.3f), 0.5f, 0.0f, 0.4f);
+        p.op[3] = op(1.0f, 0.5f, env(0.001f, 0.3f, 0.0f, 0.2f), 0.7f);
+        p.polyphony = 16;
+        p.chorus = kChorusOff; p.reverbSend = 0.3f;
+        p.level = 1.0f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Marimba: a mallet click (4:1, very short) over a woody body with a quiet 4th partial.
+        Preset p = fm("Marimba", "Plucks");
+        p.algorithm = kAlgPairs;
+        p.op[0] = op(1.0f, 0.7f, env(0.001f, 0.7f, 0.0f, 0.2f), 0.5f);
+        p.op[1] = op(4.0f, 0.9f, env(0.001f, 0.04f, 0.0f, 0.03f), 0.9f, 0.3f);
+        p.op[2] = op(4.0f, 0.12f, env(0.001f, 0.25f, 0.0f, 0.1f), 0.6f);
+        p.op[3] = op(1.0f, 0.0f, env(0.001f, 0.1f, 0.0f, 0.1f), 0.5f);
+        p.polyphony = 16;
+        p.chorus = kChorusOff; p.reverbSend = 0.25f;
+        p.level = 1.23f;  // loudness-matched
+        out[n++] = p;
+    }
+    {   // Glass arp pluck: bright triangle + octave pulse with a snappy resonant filter —
+        // made to be arpeggiated in 1/16ths.
+        Preset p = analog("Glass Arp Pluck", "Plucks");
+        p.osc[0] = osc(kTriangle, 0.55f);
+        p.osc[1] = osc(kPulse, 0.25f, 12.0f, 4.0f, 0.3f);
+        p.drift = 1.0f;
+        p.filter = kLadder24; p.cutoff = 900.0f; p.reso = 0.35f; p.drive = 0.8f;
+        p.envAmt = 3.0f; p.keyTrack = 0.7f; p.velToFilter = 0.7f;
+        p.filterEnv = env(0.001f, 0.15f, 0.0f, 0.15f);
+        p.ampEnv = env(0.001f, 0.5f, 0.0f, 0.35f);
+        p.polyphony = 16;
+        p.chorus = kChorusII; p.chorusMix = 0.5f; p.reverbSend = 0.4f;
+        p.level = 3.055f;  // loudness-matched
+        out[n++] = p;
+    }
+}
+
 struct Bank {
-    Preset presets[64];
+    Preset presets[128];
     int count = 0;
     Bank() {
         buildBass(presets, count);
         buildSynths(presets, count);
+        buildExpansion1(presets, count);
     }
 };
 

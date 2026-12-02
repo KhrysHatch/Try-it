@@ -93,6 +93,7 @@ struct LayerCard: View {
         if l.channel > 0 { parts.append("ch \(l.channel)") }
         if let d = l.midiDeviceName, (l.midiDevice ?? 0) != 0 { parts.append(d) }
         if let o = l.output, o > 0 { parts.append("out \(2 * o + 1)-\(2 * o + 2)") }
+        if let m = l.arpMode, m != 0 { parts.append("ARP \(ArpChoices.rates[l.arpRate ?? 3])") }
         return parts.joined(separator: " · ")
     }
 }
@@ -223,18 +224,45 @@ struct LayerDetailView: View {
                     Text(model.isPlugin ? "The host decides which MIDI reaches this plug-in."
                                         : "e.g. bass layer on your pedal board, keys layer on the main keyboard. The on-screen keyboard always plays every layer.")
                 }
-                if !model.isPlugin {
-                    Section {
-                        Picker("Output", selection: Binding(get: { model.layers[index].output ?? 0 },
-                                                            set: { model.layers[index].output = $0 })) {
-                            ForEach(0..<4, id: \.self) { k in
-                                Text(k == 0 ? "Main (1–2)" : "Outputs \(2 * k + 1)–\(2 * k + 2)"
-                                     + (2 * k + 2 > model.outputChannels ? " — not on this device" : "")).tag(k)
-                            }
+                Section {
+                    Picker("Output", selection: Binding(get: { model.layers[index].output ?? 0 },
+                                                        set: { model.layers[index].output = $0 })) {
+                        ForEach(0..<4, id: \.self) { k in
+                            Text(k == 0 ? "Main (1–2)" : "Outputs \(2 * k + 1)–\(2 * k + 2)"
+                                 + (!model.isPlugin && 2 * k + 2 > model.outputChannels ? " — not on this device" : "")).tag(k)
                         }
-                    } header: { Text("Audio output") } footer: {
-                        Text("Outputs your interface doesn't have play on Main. Reverb always plays on Main.")
                     }
+                } header: { Text("Audio output") } footer: {
+                    Text(model.isPlugin
+                         ? "In Logic or MainStage, load Soul Synth as Multi-Output, then add aux channels (the + on the instrument's channel strip). Outputs that aren't connected play on Main. Reverb always plays on Main."
+                         : "Outputs your interface doesn't have play on Main. Reverb always plays on Main.")
+                }
+                Section {
+                    Picker("Mode", selection: arpBinding(\.arpMode, 0)) {
+                        ForEach(ArpChoices.modes.indices, id: \.self) { Text(ArpChoices.modes[$0]).tag($0) }
+                    }
+                    if (model.layers[index].arpMode ?? 0) != 0 {
+                        Picker("Rate", selection: arpBinding(\.arpRate, 3)) {
+                            ForEach(ArpChoices.rates.indices, id: \.self) { Text(ArpChoices.rates[$0]).tag($0) }
+                        }
+                        Stepper("Octaves: \(model.layers[index].arpOctaves ?? 1)", value: arpBinding(\.arpOctaves, 1), in: 1...4)
+                        HStack {
+                            Text("Gate")
+                            Slider(value: arpFloat(\.arpGate, 0.5), in: 0.05...1)
+                            Text("\(Int((model.layers[index].arpGate ?? 0.5) * 100))%").monospacedDigit().frame(width: 44)
+                        }
+                        HStack {
+                            Text("Swing")
+                            Slider(value: arpFloat(\.arpSwing, 0), in: 0...1)
+                            Text("\(Int((model.layers[index].arpSwing ?? 0) * 100))%").monospacedDigit().frame(width: 44)
+                        }
+                        Toggle("Latch (keeps playing after you lift your hands)", isOn: Binding(
+                            get: { model.layers[index].arpLatch ?? false },
+                            set: { model.layers[index].arpLatch = $0 }))
+                    }
+                } header: { Text("Arpeggiator") } footer: {
+                    Text(model.isPlugin ? "Follows the host's tempo and locks to its grid while playing."
+                                        : "Tempo is set in the bar above the keyboard. The sustain pedal holds the pattern.")
                 }
             }
             .navigationTitle("Layer \(index + 1)")
@@ -246,6 +274,16 @@ struct LayerDetailView: View {
                 learning = nil
             }
         }
+    }
+
+    private func arpBinding(_ key: WritableKeyPath<LayerState, Int?>, _ fallback: Int) -> Binding<Int> {
+        Binding(get: { model.layers[index][keyPath: key] ?? fallback },
+                set: { model.layers[index][keyPath: key] = $0 })
+    }
+
+    private func arpFloat(_ key: WritableKeyPath<LayerState, Float?>, _ fallback: Float) -> Binding<Float> {
+        Binding(get: { model.layers[index][keyPath: key] ?? fallback },
+                set: { model.layers[index][keyPath: key] = $0 })
     }
 
     @ViewBuilder

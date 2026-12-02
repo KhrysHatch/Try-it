@@ -48,6 +48,18 @@ struct LayerState: Codable, Equatable, Identifiable {
     var midiDeviceName: String? = nil
     /// Output pair: 0 = main 1-2, 1 = 3-4, 2 = 5-6, 3 = 7-8 (nil = main).
     var output: Int? = nil
+    /// Arpeggiator (nil = defaults: off, 1/16, 1 octave, 50% gate, no swing, no latch).
+    var arpMode: Int? = nil
+    var arpRate: Int? = nil
+    var arpOctaves: Int? = nil
+    var arpGate: Float? = nil
+    var arpSwing: Float? = nil
+    var arpLatch: Bool? = nil
+}
+
+enum ArpChoices {
+    static let modes = ["Off", "Up", "Down", "Up & Down", "Random", "As played", "Chord"]
+    static let rates = ["1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"]
 }
 
 /// A MIDI input device (app only; the plug-in gets MIDI from its host).
@@ -110,9 +122,22 @@ struct MIDIMapping: Codable, Hashable {
 
 /// A ready-made combination of up to four layers.
 struct Combo: Identifiable {
+    struct Layer {
+        var preset: String
+        var volume: Float
+        var keyLow = 0
+        var keyHigh = 127
+        var octave = 0
+        var arp: (mode: Int, rate: Int, octaves: Int)? = nil
+    }
     let id = UUID()
     let name: String
-    let layers: [(preset: String, volume: Float, keyLow: Int, keyHigh: Int, octave: Int)]
+    let layers: [Layer]
+}
+
+private func L(_ preset: String, _ volume: Float, _ keyLow: Int = 0, _ keyHigh: Int = 127, octave: Int = 0,
+               arp: (mode: Int, rate: Int, octaves: Int)? = nil) -> Combo.Layer {
+    Combo.Layer(preset: preset, volume: volume, keyLow: keyLow, keyHigh: keyHigh, octave: octave, arp: arp)
 }
 
 /// Where the 4-layer setup is persisted: UserDefaults in the app, the host's song in the plug-in.
@@ -175,8 +200,19 @@ enum EngineBridge {
         set(s, i, SYNTH_LAYER_RELEASE, l.release)
         set(s, i, SYNTH_LAYER_REVERB, l.reverb)
         set(s, i, SYNTH_LAYER_OUTPUT, Float(l.output ?? 0))
+        pushArp(l, to: s)
         synth_set_layer_midi_source(s, i, l.midiDevice ?? 0)
         set(s, i, SYNTH_LAYER_ENABLED, l.enabled ? 1 : 0)
+    }
+
+    static func pushArp(_ l: LayerState, to s: OpaquePointer) {
+        let i = Int32(l.id)
+        set(s, i, SYNTH_LAYER_ARP_RATE, Float(l.arpRate ?? 3))
+        set(s, i, SYNTH_LAYER_ARP_OCTAVES, Float(l.arpOctaves ?? 1))
+        set(s, i, SYNTH_LAYER_ARP_GATE, l.arpGate ?? 0.5)
+        set(s, i, SYNTH_LAYER_ARP_SWING, l.arpSwing ?? 0)
+        set(s, i, SYNTH_LAYER_ARP_LATCH, (l.arpLatch ?? false) ? 1 : 0)
+        set(s, i, SYNTH_LAYER_ARP_MODE, Float(l.arpMode ?? 0))
     }
 
     static func set(_ s: OpaquePointer, _ layer: Int32, _ p: SynthLayerParam, _ v: Float) {
@@ -206,6 +242,14 @@ final class SynthModel: ObservableObject {
     /// Musical Typing (⌘K): play from a computer / iPad keyboard, GarageBand layout.
     @Published var musicalTyping = false
     @Published var typingVelocity: Int = 100
+    /// Tempo for the arpeggiators (app; the plug-in follows the host).
+    @Published var tempo: Double = 100 {
+        didSet {
+            if let s = synth { synth_set_tempo(s, Float(tempo)) }
+            if !isPlugin { UserDefaults.standard.set(tempo, forKey: "SoulSynth.tempo") }
+        }
+    }
+    private var tapTimes: [Date] = []
     @Published var modWheel: Float = 0 {
         didSet { if let s = synth { synth_mod_wheel(s, modWheel) } }
     }
@@ -227,21 +271,31 @@ final class SynthModel: ObservableObject {
 
     static let combos: [Combo] = [
         Combo(name: "Sunday Service", layers: [
-            ("Gospel Organ 888", 0.85, 0, 127, 0), ("String Ensemble", 0.45, 48, 127, 0),
-            ("Choir Aahs", 0.45, 55, 127, 0), ("Gospel Round Sub", 0.8, 0, 47, 0)]),
+            L("Gospel Organ 888", 0.85), L("String Ensemble", 0.45, 48), L("Choir Aahs", 0.45, 55),
+            L("Gospel Round Sub", 0.8, 0, 47)]),
+        Combo(name: "Praise Break", layers: [
+            L("Jazz Organ 838", 0.85), L("80s Poly Stab", 0.5, 55), L("Pulse Funk Bass", 0.85, 0, 47)]),
+        Combo(name: "Worship Swell", layers: [
+            L("Shimmer Pad", 0.6), L("Dark Analog Strings", 0.5), L("Choir Oohs", 0.45, 52),
+            L("Ballad Organ", 0.45)]),
         Combo(name: "90s R&B Ballad", layers: [
-            ("Ballad FM Piano", 0.8, 48, 127, 0), ("Warm Juno Pad", 0.45, 48, 127, 0),
-            ("FM Solid Bass", 0.8, 0, 47, 0)]),
+            L("Ballad FM Piano", 0.8, 48), L("Warm Juno Pad", 0.45, 48), L("FM Solid Bass", 0.8, 0, 47)]),
+        Combo(name: "Quiet Storm", layers: [
+            L("Ballad FM Piano", 0.75, 48), L("Shimmer Pad", 0.4, 48), L("FM Wood Bass", 0.85, 0, 47)]),
         Combo(name: "Neo-Soul Keys + Bass", layers: [
-            ("Neo-Soul Poly Keys", 0.75, 48, 127, 0), ("Airy Halo Pad", 0.35, 48, 127, 0),
-            ("Neo-Soul Finger Bass", 0.85, 0, 47, 0)]),
+            L("Neo-Soul Poly Keys", 0.75, 48), L("Airy Halo Pad", 0.35, 48), L("Neo-Soul Finger Bass", 0.85, 0, 47)]),
+        Combo(name: "Neo-Soul Arp Bed", layers: [
+            L("Neo-Soul Poly Keys", 0.7, 48), L("Glass Arp Pluck", 0.45, 48, arp: (Int(SYNTH_ARP_UP_DOWN.rawValue), Int(SYNTH_ARP_1_16.rawValue), 2)),
+            L("Choir Oohs", 0.35, 55), L("Modern R&B Sub", 0.85, 0, 47)]),
+        Combo(name: "Kalimba Groove", layers: [
+            L("Kalimba", 0.6, 48, arp: (Int(SYNTH_ARP_AS_PLAYED.rawValue), Int(SYNTH_ARP_1_8.rawValue), 1)),
+            L("Warm Juno Pad", 0.4, 48), L("808 Sub", 0.8, 0, 47)]),
         Combo(name: "Shout Stack", layers: [
-            ("Shout Organ", 0.8, 0, 127, 0), ("Brass Stab", 0.5, 55, 127, 0),
-            ("Taurus Pedal", 0.7, 0, 47, 0)]),
-        Combo(name: "Fat Moog Bass Stack", layers: [
-            ("Model D Bass", 0.8, 0, 127, 0), ("808 Sub", 0.55, 0, 127, 0)]),
-        Combo(name: "Tine EP + Bells", layers: [
-            ("FM Tine EP", 0.8, 0, 127, 0), ("FM Crystal Bells", 0.3, 60, 127, 0)]),
+            L("Shout Organ", 0.8), L("Brass Stab", 0.5, 55), L("Taurus Pedal", 0.7, 0, 47)]),
+        Combo(name: "Funk Lead Stack", layers: [
+            L("Funk Saw Lead", 0.7, 60), L("Funk Clav Synth", 0.6, 48, 59), L("Thick Square Bass", 0.85, 0, 47)]),
+        Combo(name: "Fat Moog Bass Stack", layers: [L("Model D Bass", 0.8), L("808 Sub", 0.55)]),
+        Combo(name: "Tine EP + Bells", layers: [L("FM Tine EP", 0.8), L("FM Crystal Bells", 0.3, 60)]),
     ]
 
     static let soundCategories = ["Bass", "Keys", "Pads", "Brass", "Leads", "Plucks", "My Sounds"]
@@ -264,6 +318,10 @@ final class SynthModel: ObservableObject {
         categories = cats
 
         layers = store.loadLayers() ?? EngineBridge.defaultLayers()
+        if isPlugin { outputChannels = 2 * 4 }  // the plug-in always offers 4 stereo outputs
+        if !isPlugin, UserDefaults.standard.object(forKey: "SoulSynth.tempo") != nil {
+            tempo = UserDefaults.standard.double(forKey: "SoulSynth.tempo")
+        }
         if !isPlugin, let d = UserDefaults.standard.data(forKey: Self.mappingsKey),
            let m = try? JSONDecoder().decode([MIDIMapping].self, from: d) {
             mappings = m
@@ -272,7 +330,18 @@ final class SynthModel: ObservableObject {
         if let s = synth {
             for layer in layers { EngineBridge.push(layer, to: s) }
             synth_set_master_volume(s, masterVolume)
+            if !isPlugin { synth_set_tempo(s, Float(tempo)) }
         }
+    }
+
+    /// Tap tempo: average of the last few taps.
+    func tapTempo() {
+        let now = Date()
+        tapTimes = tapTimes.filter { now.timeIntervalSince($0) < 3 } + [now]
+        guard tapTimes.count >= 2 else { return }
+        let gaps = zip(tapTimes.dropFirst(), tapTimes).map { $0.timeIntervalSince($1) }
+        let bpm = 60 / (gaps.reduce(0, +) / Double(gaps.count))
+        tempo = min(240, max(40, bpm.rounded()))
     }
 
     func presets(in category: String) -> [PresetInfo] {
@@ -313,9 +382,14 @@ final class SynthModel: ObservableObject {
             if i < combo.layers.count {
                 let c = combo.layers[i]
                 let idx = EngineBridge.presetIndex(named: c.preset)
-                new[i] = LayerState(id: i, enabled: true, presetName: c.preset, volume: c.volume,
-                                    octave: c.octave, keyLow: c.keyLow, keyHigh: c.keyHigh,
-                                    reverb: synth_preset_default_reverb(Int32(idx)))
+                var l = LayerState(id: i, enabled: true, presetName: c.preset, volume: c.volume,
+                                   octave: c.octave, keyLow: c.keyLow, keyHigh: c.keyHigh,
+                                   reverb: synth_preset_default_reverb(Int32(idx)))
+                l.output = new[i].output          // keep the layer's routing
+                l.midiDevice = new[i].midiDevice
+                l.midiDeviceName = new[i].midiDeviceName
+                if let a = c.arp { l.arpMode = Int(a.mode); l.arpRate = Int(a.rate); l.arpOctaves = a.octaves }
+                new[i] = l
             } else {
                 new[i].enabled = false
             }
@@ -444,6 +518,18 @@ final class SynthModel: ObservableObject {
             if n.reverb != o.reverb || soundChanged { EngineBridge.set(s, i, SYNTH_LAYER_REVERB, n.reverb) }
             if n.output != o.output { EngineBridge.set(s, i, SYNTH_LAYER_OUTPUT, Float(n.output ?? 0)) }
             if n.midiDevice != o.midiDevice { synth_set_layer_midi_source(s, i, n.midiDevice ?? 0) }
+            if n.arpMode != o.arpMode || n.arpRate != o.arpRate || n.arpOctaves != o.arpOctaves ||
+                n.arpGate != o.arpGate || n.arpSwing != o.arpSwing || n.arpLatch != o.arpLatch {
+                if n.arpMode == o.arpMode {  // tweak without restarting the pattern
+                    EngineBridge.set(s, i, SYNTH_LAYER_ARP_RATE, Float(n.arpRate ?? 3))
+                    EngineBridge.set(s, i, SYNTH_LAYER_ARP_OCTAVES, Float(n.arpOctaves ?? 1))
+                    EngineBridge.set(s, i, SYNTH_LAYER_ARP_GATE, n.arpGate ?? 0.5)
+                    EngineBridge.set(s, i, SYNTH_LAYER_ARP_SWING, n.arpSwing ?? 0)
+                    EngineBridge.set(s, i, SYNTH_LAYER_ARP_LATCH, (n.arpLatch ?? false) ? 1 : 0)
+                } else {
+                    EngineBridge.pushArp(n, to: s)
+                }
+            }
         }
     }
 

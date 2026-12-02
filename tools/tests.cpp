@@ -320,6 +320,72 @@ int main() {
         synth_destroy(e);
     }
 
+    // ---- Arpeggiator: Up, 1/8 notes at 120 BPM over C2-E2-G2 = 0.25 s per step.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_REVERB, 0.0f);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_MODE, SYNTH_ARP_UP);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_RATE, SYNTH_ARP_1_8);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_GATE, 0.9f);
+        synth_set_tempo(e, 120.0f);
+        renderEngine(e, 256);
+        synth_midi(e, 0x90, 43, 100); synth_midi(e, 0x90, 36, 100); synth_midi(e, 0x90, 40, 100);  // played out of order
+        auto x = renderEngine(e, 48000 * 2);
+        const float want[] = {65.41f, 82.41f, 98.0f, 65.41f, 82.41f, 98.0f};
+        bool ok = true; char got[200] = {0}; int len = 0;
+        for (int k = 0; k < 6; ++k) {
+            size_t a = (size_t)(k * 12000 + 3000), b = (size_t)(k * 12000 + 10000);
+            float hz = zeroCrossFreq(x, 48000.0f, a, b);
+            len += std::snprintf(got + len, sizeof(got) - (size_t)len, "%.0f ", hz);
+            if (std::fabs(hz - want[k]) > want[k] * 0.03f) ok = false;
+        }
+        CHECK(ok, "arpeggiator Up plays C-E-G-C-E-G on the beat grid (%s)", got);
+        // step timing: the energy of each step starts right at its boundary
+        auto rmsAt = [&](size_t from, size_t n) { double s2 = 0; for (size_t i = from; i < from + n; ++i) s2 += x[i] * x[i]; return std::sqrt(s2 / (double)n); };
+        // gate 0.9: silence (release tail only) just before each boundary is lower than just after
+        CHECK(rmsAt(12000, 480) > rmsAt(12000 - 480, 480), "arpeggiator: each step starts on its boundary");
+        synth_destroy(e);
+    }
+    {   // latch: lift the keys, the pattern keeps going; a new chord replaces it
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("Synth Pluck"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_MODE, SYNTH_ARP_UP_DOWN);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_LATCH, 1);
+        synth_midi(e, 0x90, 60, 100); synth_midi(e, 0x90, 64, 100);
+        renderEngine(e, 9600);
+        synth_midi(e, 0x80, 60, 0); synth_midi(e, 0x80, 64, 0);
+        auto after = renderEngine(e, 48000);
+        float pk = 0; for (size_t i = 24000; i < after.size(); ++i) pk = std::fmax(pk, std::fabs(after[i]));
+        CHECK(pk > 0.02f, "arpeggiator latch: keeps playing after the keys are lifted (%.3f)", pk);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_MODE, SYNTH_ARP_OFF);
+        renderEngine(e, 48000 * 3);
+        CHECK(synth_active_voices(e) == 0, "arpeggiator off: everything stops");
+        synth_destroy(e);
+    }
+    {   // host sync: with the transport running, steps lock to the host's beat grid
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_MODE, SYNTH_ARP_UP);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_ARP_RATE, SYNTH_ARP_1_4);
+        renderEngine(e, 256);
+        synth_set_host_clock(e, 120.0, 10.5, 1);  // half-way through a beat
+        synth_midi(e, 0x90, 36, 100);
+        std::vector<float> L(24000), R(24000);
+        double beat = 10.5;
+        for (int p = 0; p < 24000; p += 256) {
+            int n = std::min(256, 24000 - p);
+            synth_set_host_clock(e, 120.0, beat, 1);
+            synth_render(e, &L[p], &R[p], n);
+            beat += n * 120.0 / 60.0 / 48000.0;
+        }
+        float early = 0, late = 0;
+        for (int i = 0; i < 11000; ++i) early = std::fmax(early, std::fabs(L[i]));       // before beat 11
+        for (int i = 12000; i < 20000; ++i) late = std::fmax(late, std::fabs(L[i]));      // after beat 11
+        CHECK(early < 0.01f && late > 0.05f, "arpeggiator host sync: first note waits for the next beat (%.3f / %.3f)", early, late);
+        synth_destroy(e);
+    }
+
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

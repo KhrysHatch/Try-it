@@ -36,8 +36,24 @@ typedef enum {
     SYNTH_LAYER_RELEASE = 10,  // -1..1  release macro
     SYNTH_LAYER_REVERB = 11,   // 0..1   reverb send
     SYNTH_LAYER_OUTPUT = 12,   // 0..3   output pair (0 = main 1-2, 1 = 3-4, 2 = 5-6, 3 = 7-8)
+    SYNTH_LAYER_ARP_MODE = 13,    // SynthArpMode
+    SYNTH_LAYER_ARP_RATE = 14,    // SynthArpRate
+    SYNTH_LAYER_ARP_OCTAVES = 15, // 1..4
+    SYNTH_LAYER_ARP_GATE = 16,    // 0.05..1 (fraction of a step)
+    SYNTH_LAYER_ARP_SWING = 17,   // 0..1
+    SYNTH_LAYER_ARP_LATCH = 18,   // 0 / 1
     SYNTH_LAYER_PARAM_COUNT
 } SynthLayerParam;
+
+typedef enum {
+    SYNTH_ARP_OFF = 0, SYNTH_ARP_UP = 1, SYNTH_ARP_DOWN = 2, SYNTH_ARP_UP_DOWN = 3,
+    SYNTH_ARP_RANDOM = 4, SYNTH_ARP_AS_PLAYED = 5, SYNTH_ARP_CHORD = 6, SYNTH_ARP_MODE_COUNT = 7
+} SynthArpMode;
+
+typedef enum {  // note values
+    SYNTH_ARP_1_4 = 0, SYNTH_ARP_1_8 = 1, SYNTH_ARP_1_8T = 2, SYNTH_ARP_1_16 = 3,
+    SYNTH_ARP_1_16T = 4, SYNTH_ARP_1_32 = 5, SYNTH_ARP_RATE_COUNT = 6
+} SynthArpRate;
 
 SynthEngine* synth_create(double sampleRate);
 void synth_destroy(SynthEngine* engine);
@@ -68,6 +84,12 @@ void synth_sustain(SynthEngine* engine, int32_t on);       // on-screen / comput
 void synth_set_layer_preset(SynthEngine* engine, int32_t layer, int32_t presetIndex);
 void synth_set_layer_param(SynthEngine* engine, int32_t layer, int32_t param, float value);
 void synth_set_master_volume(SynthEngine* engine, float value);  // 0..1
+
+// Tempo for the arpeggiators in the stand-alone app (any non-audio thread).
+void synth_set_tempo(SynthEngine* engine, float bpm);
+// Plug-in only, called on the audio thread right before rendering: the host's tempo,
+// position (in quarter-note beats) and whether its transport is playing.
+void synth_set_host_clock(SynthEngine* engine, double bpm, double beatPosition, int32_t playing);
 
 // Load an edited / imported sound into a layer (UI thread). keepVoices = 1 updates the
 // sound live while notes keep playing (use while editing); 0 loads it fresh.

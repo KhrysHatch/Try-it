@@ -149,6 +149,17 @@ struct PerformanceBar: View {
                 Button { model.keyboardOctave = min(7, model.keyboardOctave + 1) } label: { Image(systemName: "plus") }
             }
             .buttonStyle(.bordered)
+            // Arpeggiator tempo: −/+ to nudge, tap the number repeatedly for tap tempo.
+            HStack(spacing: 4) {
+                Button { model.tempo = max(40, model.tempo - 1) } label: { Image(systemName: "minus") }
+                Button { model.tapTempo() } label: {
+                    Text("\(Int(model.tempo))\(sizeClass == .regular ? " BPM" : "")")
+                        .font(.caption.monospacedDigit()).frame(minWidth: 30)
+                }
+                .accessibilityLabel("Tempo \(Int(model.tempo)) BPM, tap repeatedly to set")
+                Button { model.tempo = min(240, model.tempo + 1) } label: { Image(systemName: "plus") }
+            }
+            .buttonStyle(.bordered)
             VStack(alignment: .leading, spacing: 0) {
                 Text(sizeClass == .regular ? "Mod (Leslie / vibrato)" : "Mod").font(.caption2).foregroundStyle(.secondary)
                 Slider(value: $model.modWheel, in: 0...1)

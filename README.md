@@ -3,9 +3,12 @@
 An iPad and iPhone synthesizer, focused on R&B and gospel, that you play from a
 MIDI keyboard. It has:
 
-* **12 analog-modelled and FM basses**: Moog-style ladder filter, DX-style FM bass, 808 and more.
-* **20 synths** for R&B and gospel: FM electric pianos, gospel organ with Leslie,
-  strings, choir, pads, brass, leads, plucks and bells.
+* **48 sounds:** 15 analog-modelled and FM basses (Moog-style ladder filter, DX-style FM
+  bass, 808 and more) and 33 synths for R&B, gospel and neo-soul: FM electric pianos,
+  organs with Leslie, strings, choirs, pads, brass, leads, plucks and bells.
+* **An arpeggiator on every layer:** Up, Down, Up & Down, Random, As played and Chord;
+  1/4 to 1/32 including triplets; 1–4 octaves; gate; swing; latch. It locks to the
+  host's tempo in Logic and MainStage, and has its own tempo (with tap tempo) in the app.
 * **Up to 4 layers at once**, each with its own sound, volume, key range (for
   splits), octave, transpose, MIDI channel, and Tone/Attack/Release/Reverb macros.
 * **Ready-made combos**, such as *Sunday Service* (organ + strings + choir + split
@@ -85,6 +88,11 @@ instrument list as **Soul Synth**, under Audio Units › Soul Synth (SoSy):
 
 The full 4-layer setup, including any edited sounds, is saved inside your song or
 project.
+
+**Separate outputs in Logic / MainStage:** load **Soul Synth (Multi-Output)**, then
+click the **+** on the instrument's channel strip to add aux channels for outputs
+3-4, 5-6 and 7-8. In each layer's settings (the sliders button), set *Audio output*.
+Any output that isn't connected plays on Main, and the reverb always plays on Main.
 
 ## Creating and sharing sounds
 

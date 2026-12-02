@@ -23,7 +23,7 @@ const SineTable& sineTable() {
 
 // ------------------------------------------------------------------ SPSC queue
 struct Command {
-    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol, Sustain, LayerSource };
+    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol, Sustain, LayerSource, Tempo };
     Type type;
     uint8_t a, b, c;
     int32_t i;
@@ -100,6 +100,21 @@ public:
             case SYNTH_LAYER_RELEASE: state.releaseScale = std::pow(4.0f, clampf(v, -1.0f, 1.0f)); break;
             case SYNTH_LAYER_REVERB: reverbSend = clampf(v, 0.0f, 1.0f); break;
             case SYNTH_LAYER_OUTPUT: output = (int)clampf(v, 0, SYNTH_MAX_OUTPUT_PAIRS - 1); break;
+            case SYNTH_LAYER_ARP_MODE: {
+                int m = (int)clampf(v, 0, SYNTH_ARP_MODE_COUNT - 1);
+                if (m != arp.mode) { allNotesOff(); arp.mode = m; }
+                break;
+            }
+            case SYNTH_LAYER_ARP_RATE: arp.rate = (int)clampf(v, 0, SYNTH_ARP_RATE_COUNT - 1); break;
+            case SYNTH_LAYER_ARP_OCTAVES: arp.octaves = (int)clampf(v, 1, 4); break;
+            case SYNTH_LAYER_ARP_GATE: arp.gate = clampf(v, 0.05f, 1.0f); break;
+            case SYNTH_LAYER_ARP_SWING: arp.swing = clampf(v, 0.0f, 1.0f); break;
+            case SYNTH_LAYER_ARP_LATCH: {
+                bool l = v > 0.5f;
+                if (!l && arp.latch) { arp.latch = false; arpDropReleasedKeys(); }
+                arp.latch = l;
+                break;
+            }
             default: break;
         }
     }
@@ -173,7 +188,12 @@ public:
         if (noteMap[key] >= 0) noteOff(ch, src, key);  // same key re-struck without off
         noteMap[key] = n;
         float vel = clampf((float)velocity / 127.0f, 0.0f, 1.0f);
+        if (arp.mode != SYNTH_ARP_OFF) { arpKeyDown(n, vel); return; }
+        startNote(n, vel);
+    }
 
+    // A note starts sounding (from a key, or from the arpeggiator).
+    void startNote(int n, float vel) {
         if (preset.voiceMode == kPoly) {
             Voice* v = allocate(n);
             bool glide = preset.glide > 0.0f && (!preset.glideLegatoOnly || heldCount() > 0);
@@ -196,11 +216,17 @@ public:
         int n = noteMap[key];
         if (n < 0) return;
         noteMap[key] = -1;
+        if (arp.mode != SYNTH_ARP_OFF) { arpKeyUp(n); return; }
+        stopNote(n, true);
+    }
 
+    // A note stops sounding. Arpeggiator notes ignore the sustain pedal (the pedal holds
+    // the arpeggiated chord instead).
+    void stopNote(int n, bool honourSustain) {
         if (preset.voiceMode == kPoly) {
             for (auto& v : voices) {
                 if (v.note == n && v.gate) {
-                    if (sustain) { v.gate = false; v.sustained = true; }
+                    if (sustain && honourSustain) { v.gate = false; v.sustained = true; }
                     else v.release();
                 }
             }
@@ -213,7 +239,7 @@ public:
                 if (v.note != back) v.start(&preset, &state, back, stackVel[stackSize - 1], lastPitch, preset.voiceMode == kMono, preset.glide > 0.0f, ++ageCounter);
                 lastPitch = (float)back;
             } else if (v.note == n) {
-                if (sustain) { v.gate = false; v.sustained = true; }
+                if (sustain && honourSustain) { v.gate = false; v.sustained = true; }
                 else v.release();
             }
         }
@@ -223,6 +249,7 @@ public:
         if (!listens(ch, src)) return;
         sustain = on;
         if (!on) for (auto& v : voices) if (v.sustained) { v.sustained = false; v.release(); }
+        if (!on && arp.mode != SYNTH_ARP_OFF) arpPedalUp();
     }
     void setModWheel(int ch, int src, float v) {
         if (!listens(ch, src)) return;
@@ -237,6 +264,7 @@ public:
     void allNotesOff() {
         for (int i = 0; i < 128; ++i) noteMap[i] = -1;
         stackSize = 0; sustain = false;
+        arpHeldCount = 0; arpSoundingCount = 0; arpRunning = false; arpPhysicalDown = 0;
         for (auto& v : voices) { v.sustained = false; if (v.gate) v.release(); }
     }
     void allSoundOff() {
@@ -247,12 +275,33 @@ public:
     int activeVoices() const { int c = 0; for (auto& v : voices) if (v.active()) ++c; return c; }
 
     // Render n host frames (n <= kMaxBlock), mix into L/R and the reverb send bus.
-    void render(float* L, float* R, float* sendL, float* sendR, int n) {
+    // beat0 = musical position (in beats) at the first frame; bps = beats per frame.
+    void render(float* L, float* R, float* sendL, float* sendR, int n, double beat0, double bps, bool hostPlaying) {
         if (!enabled && activeVoices() == 0) return;
         const int n2 = n * 2;
         std::memset(os, 0, sizeof(float) * (size_t)n2);
-        bool any = false;
-        for (auto& v : voices) if (v.active()) { v.render(os, n2); any = true; }
+        int pos = 0;
+        if (arp.mode != SYNTH_ARP_OFF && (arpHeldCount > 0 || arpSoundingCount > 0)) {
+            // Split the block at arpeggiator events so every step lands on its exact sample.
+            for (int guard = 0; pos < n && guard < 64; ++guard) {
+                double now = beat0 + pos * bps;
+                if (arpHeldCount > 0 && !arpRunning) arpStart(now, hostPlaying);
+                double next = 1e300;
+                if (arpRunning && arpHeldCount > 0) next = arpNextBeat;
+                if (arpSoundingCount > 0) next = std::min(next, arpOffBeat);
+                int ev = next >= 1e299 ? n : (int)std::ceil((next - beat0) / bps - 1e-9);
+                ev = std::max(pos, std::min(ev, n));
+                if (ev > pos) { renderVoices(pos, ev - pos); pos = ev; }
+                if (pos >= n) break;
+                double at = beat0 + pos * bps + 1e-9;
+                if (arpSoundingCount > 0 && arpOffBeat <= at) arpNotesOff();
+                if (arpRunning && arpHeldCount > 0 && arpNextBeat <= at) arpStep();
+                else if (arpHeldCount == 0 && arpSoundingCount == 0) break;
+            }
+            if (arpHeldCount == 0) arpRunning = false;
+        }
+        if (pos < n) renderVoices(pos, n - pos);
+        bool any = activeVoices() > 0;
         if (!any && tailSamples <= 0) return;
         tailSamples = any ? (int)(hostFs * 3.0f) : tailSamples - n;
 
@@ -277,6 +326,127 @@ public:
     }
 
 private:
+    // ================================================================ arpeggiator
+    struct ArpSettings {
+        int mode = SYNTH_ARP_OFF;
+        int rate = 3;        // index into kArpRates (1/16)
+        int octaves = 1;
+        float gate = 0.5f;   // fraction of a step the note sounds
+        float swing = 0.0f;  // 0..1 (delays every second step by up to half a step)
+        bool latch = false;
+    } arp;
+    static constexpr double kArpRates[SYNTH_ARP_RATE_COUNT] = {1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125};
+
+    int arpHeld[32]; float arpHeldVel[32]; bool arpHeldPhysical[32]; int arpHeldCount = 0;
+    int arpSounding[32]; int arpSoundingCount = 0;
+    bool arpRunning = false;
+    double arpGridBeat = 0;   // un-swung position of the next step
+    double arpNextBeat = 0;   // actual (swung) position of the next step
+    double arpOffBeat = 0;
+    long arpStepIndex = 0;
+    int arpPhysicalDown = 0;  // keys physically held (for latch)
+    Rng arpRng{0xA5A5F00Du};
+
+    void renderVoices(int start, int len) {
+        for (auto& v : voices) if (v.active()) v.render(os + 2 * start, 2 * len);
+    }
+
+    void arpKeyDown(int n, float vel) {
+        // Latch: the first key after all keys were lifted starts a new chord.
+        if (arp.latch && arpPhysicalDown == 0) { arpHeldCount = 0; }
+        arpPhysicalDown++;
+        for (int i = 0; i < arpHeldCount; ++i) if (arpHeld[i] == n) { arpHeldPhysical[i] = true; arpHeldVel[i] = vel; return; }
+        if (arpHeldCount >= 32) return;
+        arpHeld[arpHeldCount] = n; arpHeldVel[arpHeldCount] = vel; arpHeldPhysical[arpHeldCount] = true;
+        arpHeldCount++;
+    }
+
+    void arpKeyUp(int n) {
+        if (arpPhysicalDown > 0) arpPhysicalDown--;
+        for (int i = 0; i < arpHeldCount; ++i) {
+            if (arpHeld[i] != n) continue;
+            arpHeldPhysical[i] = false;
+            if (!arp.latch && !sustain) arpRemoveAt(i);
+            return;
+        }
+    }
+
+    void arpRemoveAt(int i) {
+        for (int j = i + 1; j < arpHeldCount; ++j) { arpHeld[j - 1] = arpHeld[j]; arpHeldVel[j - 1] = arpHeldVel[j]; arpHeldPhysical[j - 1] = arpHeldPhysical[j]; }
+        arpHeldCount--;
+    }
+
+    void arpDropReleasedKeys() {
+        for (int i = arpHeldCount - 1; i >= 0; --i) if (!arpHeldPhysical[i]) arpRemoveAt(i);
+    }
+
+    void arpPedalUp() { if (!arp.latch) arpDropReleasedKeys(); }
+
+    void arpStart(double now, bool hostPlaying) {
+        const double step = kArpRates[arp.rate];
+        // With the host's transport running, lock to its grid; otherwise start on the key press.
+        arpGridBeat = hostPlaying ? std::ceil(now / step - 1e-9) * step : now;
+        arpNextBeat = arpGridBeat;
+        arpStepIndex = 0;
+        arpRunning = true;
+    }
+
+    void arpNotesOff() {
+        for (int i = 0; i < arpSoundingCount; ++i) stopNote(arpSounding[i], false);
+        arpSoundingCount = 0;
+    }
+
+    // Builds the note order for the current mode into seq; returns its length.
+    int arpSequence(int* seq, float* vel) {
+        int base[32]; float bv[32]; int nb = arpHeldCount;
+        for (int i = 0; i < nb; ++i) { base[i] = arpHeld[i]; bv[i] = arpHeldVel[i]; }
+        if (arp.mode != SYNTH_ARP_AS_PLAYED) {  // sort low -> high
+            for (int i = 1; i < nb; ++i)
+                for (int j = i; j > 0 && base[j] < base[j - 1]; --j) { std::swap(base[j], base[j - 1]); std::swap(bv[j], bv[j - 1]); }
+        }
+        int len = 0;
+        for (int o = 0; o < arp.octaves; ++o)
+            for (int i = 0; i < nb && len < 128; ++i) {
+                int note = base[i] + 12 * o;
+                if (note > 127) continue;
+                seq[len] = note; vel[len] = bv[i]; len++;
+            }
+        if (arp.mode == SYNTH_ARP_DOWN) {
+            for (int i = 0; i < len / 2; ++i) { std::swap(seq[i], seq[len - 1 - i]); std::swap(vel[i], vel[len - 1 - i]); }
+        } else if (arp.mode == SYNTH_ARP_UP_DOWN && len > 2) {
+            int up = len;
+            for (int i = up - 2; i >= 1 && len < 256; --i) { seq[len] = seq[i]; vel[len] = vel[i]; len++; }
+        }
+        return len;
+    }
+
+    void arpStep() {
+        const double step = kArpRates[arp.rate];
+        arpNotesOff();
+        if (arp.mode == SYNTH_ARP_CHORD) {
+            for (int i = 0; i < arpHeldCount && arpSoundingCount < 32; ++i)
+                for (int o = 0; o < arp.octaves && arpSoundingCount < 32; ++o) {
+                    int note = arpHeld[i] + 12 * o;
+                    if (note > 127) continue;
+                    startNote(note, arpHeldVel[i]);
+                    arpSounding[arpSoundingCount++] = note;
+                }
+        } else {
+            int seq[256]; float vel[256];
+            int len = arpSequence(seq, vel);
+            if (len > 0) {
+                int idx = arp.mode == SYNTH_ARP_RANDOM ? (int)(arpRng.next() % (uint32_t)len) : (int)(arpStepIndex % len);
+                startNote(seq[idx], vel[idx]);
+                arpSounding[arpSoundingCount++] = seq[idx];
+            }
+        }
+        arpOffBeat = arpNextBeat + step * arp.gate * (arp.gate >= 0.999f ? 0.98 : 1.0);
+        arpStepIndex++;
+        arpGridBeat += step;
+        // swing: every second step is pushed late by up to half a step
+        arpNextBeat = arpGridBeat + ((arpStepIndex & 1) ? arp.swing * 0.5 * step : 0.0);
+    }
+
     float hostFs = 48000.0f, fs = 96000.0f;
     Preset preset;
     PartState state;
@@ -354,6 +524,10 @@ struct SynthEngine {
     std::atomic<int32_t> voices{0};
     float busL[SYNTH_MAX_OUTPUT_PAIRS][Part::kMaxBlock], busR[SYNTH_MAX_OUTPUT_PAIRS][Part::kMaxBlock];
     float sL[Part::kMaxBlock], sR[Part::kMaxBlock];
+    // musical clock (arpeggiators): free-running in the app, locked to the host in a plug-in
+    double tempo = 120.0;
+    double beatPos = 0.0;
+    bool hostPlaying = false;
 
     void handleMidi(int src, uint8_t status, uint8_t d1, uint8_t d2) {
         const int type = status & 0xF0, ch = status & 0x0F;
@@ -393,6 +567,7 @@ struct SynthEngine {
                 if (c.a < SYNTH_NUM_LAYERS) { parts[c.a].allNotesOff(); parts[c.a].midiSource = c.i; }
                 break;
             case Command::MasterVol: master = clampf(c.f, 0.0f, 1.0f); break;
+            case Command::Tempo: tempo = clampf(c.f, 30.0f, 300.0f); break;
         }
     }
 
@@ -414,10 +589,12 @@ struct SynthEngine {
                 std::memset(busL[b], 0, sizeof(float) * (size_t)n); std::memset(busR[b], 0, sizeof(float) * (size_t)n);
             }
             std::memset(sL, 0, sizeof(float) * (size_t)n); std::memset(sR, 0, sizeof(float) * (size_t)n);
+            const double bps = tempo / 60.0 / (double)fs;
             for (auto& p : parts) {
                 int b = p.output < pairs ? p.output : 0;
-                p.render(busL[b], busR[b], sL, sR, n);
+                p.render(busL[b], busR[b], sL, sR, n, beatPos, bps, hostPlaying);
             }
+            beatPos += n * bps;
             reverb.process(sL, sR, busL[0], busR[0], n);  // the room lives on the main outputs
             // per output pair: master gain + transparent peak limiter
             for (int b = 0; b < pairs; ++b) {
@@ -484,6 +661,17 @@ void synth_midi_from(SynthEngine* e, int32_t source, uint8_t status, uint8_t d1,
     if (!e) return;
     Command c{Command::Midi, status, d1, d2, source, 0.0f};
     e->midiQ.push(c);
+}
+
+void synth_set_tempo(SynthEngine* e, float bpm) { pushUI(e, {Command::Tempo, 0, 0, 0, 0, bpm}); }
+
+void synth_set_host_clock(SynthEngine* e, double bpm, double beatPosition, int32_t playing) {
+    if (!e) return;
+    if (bpm > 1.0) e->tempo = std::min(300.0, std::max(30.0, bpm));
+    e->hostPlaying = playing != 0;
+    // Follow the host's position while its transport runs; otherwise keep our own clock
+    // running so the arpeggiator still works for live playing with the transport stopped.
+    if (e->hostPlaying) e->beatPos = beatPosition;
 }
 
 void synth_set_layer_midi_source(SynthEngine* e, int32_t layer, int32_t source) {
