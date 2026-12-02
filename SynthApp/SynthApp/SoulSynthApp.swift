@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @main
@@ -10,6 +11,7 @@ struct SoulSynthApp: App {
                 .environmentObject(app.model)
                 .environmentObject(app.model.library)
                 .environmentObject(app.midi)
+                .environmentObject(app.audio)
                 .preferredColorScheme(.dark)
                 // A .soulsynth file opened from Files, AirDrop, Mail or Messages.
                 .onOpenURL { url in app.open(url) }
@@ -28,11 +30,21 @@ final class AppContainer: ObservableObject {
     let model: SynthModel
     let midi: MIDIManager
     @Published var message: String?
+    private var cancellables: Set<AnyCancellable> = []
 
     init() {
         model = SynthModel(synth: audio.synth, store: UserDefaultsLayerStore())
         midi = MIDIManager(synth: audio.synth)
         midi.onNote = { [weak model] note in model?.lastNote = note }
+        midi.onControl = { [weak model] device, channel, cc, value in
+            model?.handleControl(device: device, channel: channel, controller: cc, value: value)
+        }
+        midi.onDevicesChanged = { [weak model] list in model?.midiDevices = list }
+        model.midiDevices = midi.devices
+        audio.$outputChannels
+            .receive(on: DispatchQueue.main)
+            .sink { [weak model] ch in model?.outputChannels = ch }
+            .store(in: &cancellables)
     }
 
     func open(_ url: URL) {

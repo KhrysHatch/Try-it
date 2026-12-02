@@ -43,6 +43,69 @@ struct LayerState: Codable, Equatable, Identifiable {
     var reverb: Float = 0.15
     /// A created / edited / imported sound (.soulsynth JSON). nil = factory preset `presetName`.
     var customSound: String? = nil
+    /// MIDI device this layer listens to (nil/0 = any device) and its name for display.
+    var midiDevice: Int32? = nil
+    var midiDeviceName: String? = nil
+    /// Output pair: 0 = main 1-2, 1 = 3-4, 2 = 5-6, 3 = 7-8 (nil = main).
+    var output: Int? = nil
+}
+
+/// A MIDI input device (app only; the plug-in gets MIDI from its host).
+struct MIDIDeviceInfo: Identifiable, Hashable {
+    let id: Int32
+    let name: String
+    var enabled: Bool
+}
+
+/// Something a knob, fader, pedal or button can control (MIDI learn).
+enum ControlTarget: Codable, Hashable, Identifiable {
+    case masterVolume
+    case modWheel
+    case layerVolume(Int)
+    case layerTone(Int)
+    case layerReverb(Int)
+    case layerEnabled(Int)
+
+    var id: String {
+        switch self {
+        case .masterVolume: return "master"
+        case .modWheel: return "mod"
+        case .layerVolume(let i): return "vol\(i)"
+        case .layerTone(let i): return "tone\(i)"
+        case .layerReverb(let i): return "rev\(i)"
+        case .layerEnabled(let i): return "on\(i)"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .masterVolume: return "Master volume"
+        case .modWheel: return "Mod wheel / Leslie speed"
+        case .layerVolume(let i): return "Layer \(i + 1) volume"
+        case .layerTone(let i): return "Layer \(i + 1) tone"
+        case .layerReverb(let i): return "Layer \(i + 1) reverb"
+        case .layerEnabled(let i): return "Layer \(i + 1) on/off"
+        }
+    }
+
+    static var all: [ControlTarget] {
+        [.masterVolume, .modWheel] + (0..<4).flatMap { i in
+            [ControlTarget.layerVolume(i), .layerTone(i), .layerReverb(i), .layerEnabled(i)]
+        }
+    }
+}
+
+/// A learned assignment: controller number on a channel from a device -> target.
+struct MIDIMapping: Codable, Hashable {
+    var target: ControlTarget
+    var device: Int32      // 0 = any device
+    var deviceName: String?
+    var channel: Int       // 1-16
+    var controller: Int    // CC number
+
+    var summary: String {
+        "CC \(controller) · ch \(channel)" + (deviceName.map { " · \($0)" } ?? "")
+    }
 }
 
 /// A ready-made combination of up to four layers.
@@ -111,6 +174,8 @@ enum EngineBridge {
         set(s, i, SYNTH_LAYER_ATTACK, l.attack)
         set(s, i, SYNTH_LAYER_RELEASE, l.release)
         set(s, i, SYNTH_LAYER_REVERB, l.reverb)
+        set(s, i, SYNTH_LAYER_OUTPUT, Float(l.output ?? 0))
+        synth_set_layer_midi_source(s, i, l.midiDevice ?? 0)
         set(s, i, SYNTH_LAYER_ENABLED, l.enabled ? 1 : 0)
     }
 
@@ -146,6 +211,15 @@ final class SynthModel: ObservableObject {
     }
     /// Last MIDI note-on (for "learn split point"); fed by the app's MIDI manager.
     @Published var lastNote: Int = -1
+    /// App only: MIDI input devices and the number of audio output channels available.
+    @Published var midiDevices: [MIDIDeviceInfo] = []
+    @Published var outputChannels: Int = 2
+    /// MIDI learn assignments (app only) and the control currently waiting to be learned.
+    @Published var mappings: [MIDIMapping] = [] {
+        didSet { if !isPlugin, let d = try? JSONEncoder().encode(mappings) { UserDefaults.standard.set(d, forKey: Self.mappingsKey) } }
+    }
+    @Published var learningTarget: ControlTarget?
+    private static let mappingsKey = "SoulSynth.midi.mappings.v1"
 
     private var suppressSync = false
     private var editingLayer: Int?
@@ -190,6 +264,10 @@ final class SynthModel: ObservableObject {
         categories = cats
 
         layers = store.loadLayers() ?? EngineBridge.defaultLayers()
+        if !isPlugin, let d = UserDefaults.standard.data(forKey: Self.mappingsKey),
+           let m = try? JSONDecoder().decode([MIDIMapping].self, from: d) {
+            mappings = m
+        }
         // didSet doesn't fire inside init: push the full state once.
         if let s = synth {
             for layer in layers { EngineBridge.push(layer, to: s) }
@@ -285,6 +363,42 @@ final class SynthModel: ObservableObject {
 
     // MARK: performance
 
+    // MARK: MIDI learn
+
+    func mapping(for target: ControlTarget) -> MIDIMapping? { mappings.first(where: { $0.target == target }) }
+
+    func clearMapping(_ target: ControlTarget) { mappings.removeAll { $0.target == target } }
+
+    /// A control change arrived from a device (main thread). Learns it if a control is
+    /// waiting, otherwise drives every control assigned to it.
+    func handleControl(device: Int32, channel: Int, controller: Int, value: Int) {
+        if let target = learningTarget {
+            let name = midiDevices.first(where: { $0.id == device })?.name
+            mappings.removeAll { $0.target == target ||
+                ($0.controller == controller && $0.channel == channel && $0.device == device) }
+            mappings.append(MIDIMapping(target: target, device: device, deviceName: name, channel: channel, controller: controller))
+            learningTarget = nil
+            return
+        }
+        let v = Float(value) / 127
+        for m in mappings where m.controller == controller && m.channel == channel && (m.device == 0 || m.device == device) {
+            switch m.target {
+            case .masterVolume: masterVolume = v
+            case .modWheel: modWheel = v
+            case .layerVolume(let i): layers[i].volume = v
+            case .layerTone(let i): layers[i].tone = v * 2 - 1
+            case .layerReverb(let i): layers[i].reverb = v
+            case .layerEnabled(let i): layers[i].enabled = value >= 64
+            }
+        }
+    }
+
+    /// Assign a layer to one MIDI device (nil = any device).
+    func setMIDIDevice(_ device: MIDIDeviceInfo?, for layer: Int) {
+        layers[layer].midiDevice = device?.id
+        layers[layer].midiDeviceName = device?.name
+    }
+
     func panic() { if let s = synth { synth_all_notes_off(s) } }
     func noteOn(_ note: Int, velocity: Int) { if let s = synth { synth_note_on(s, Int32(note), Int32(velocity)) } }
     func noteOff(_ note: Int) { if let s = synth { synth_note_off(s, Int32(note)) } }
@@ -328,6 +442,8 @@ final class SynthModel: ObservableObject {
             if n.release != o.release { EngineBridge.set(s, i, SYNTH_LAYER_RELEASE, n.release) }
             // A freshly loaded sound sets its own reverb on the audio thread; re-apply the layer's.
             if n.reverb != o.reverb || soundChanged { EngineBridge.set(s, i, SYNTH_LAYER_REVERB, n.reverb) }
+            if n.output != o.output { EngineBridge.set(s, i, SYNTH_LAYER_OUTPUT, Float(n.output ?? 0)) }
+            if n.midiDevice != o.midiDevice { synth_set_layer_midi_source(s, i, n.midiDevice ?? 0) }
         }
     }
 

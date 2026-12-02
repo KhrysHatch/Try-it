@@ -6,7 +6,7 @@ import hashlib, os
 def gid(s): return hashlib.md5(s.encode()).hexdigest()[:24].upper()
 
 APP_SWIFT = ["SoulSynthApp.swift", "ContentView.swift", "KeyboardView.swift", "AudioEngine.swift",
-             "MIDIManager.swift", "BluetoothMIDIView.swift"]
+             "MIDIManager.swift", "BluetoothMIDIView.swift", "AudioMIDISettingsView.swift"]
 APP_OTHER = ["Info.plist", "SoulSynth-mac.entitlements", "SoulSynth-appgroup.entitlements"]
 SHARED_SWIFT = ["SynthModel.swift", "LayerViews.swift", "SoundEditorView.swift", "SoundLibrary.swift"]
 SHARED_OTHER = ["Synth-Bridging-Header.h"]

@@ -91,6 +91,8 @@ struct LayerCard: View {
         if l.keyLow > 0 || l.keyHigh < 127 { parts.append("\(l.keyLow.noteName)–\(l.keyHigh.noteName)") }
         if l.octave != 0 { parts.append("oct \(l.octave > 0 ? "+" : "")\(l.octave)") }
         if l.channel > 0 { parts.append("ch \(l.channel)") }
+        if let d = l.midiDeviceName, (l.midiDevice ?? 0) != 0 { parts.append(d) }
+        if let o = l.output, o > 0 { parts.append("out \(2 * o + 1)-\(2 * o + 2)") }
         return parts.joined(separator: " · ")
     }
 }
@@ -200,10 +202,38 @@ struct LayerDetailView: View {
                 } header: { Text("Key range (split)") } footer: {
                     Text(model.isPlugin ? "Use the steppers to set the split." : "Tap Learn, then press a key on your MIDI keyboard.")
                 }
-                Section("MIDI") {
+                Section {
+                    if !model.isPlugin {
+                        Picker("Device", selection: Binding(
+                            get: { model.layers[index].midiDevice ?? 0 },
+                            set: { id in model.setMIDIDevice(model.midiDevices.first(where: { $0.id == id }), for: index) })) {
+                            Text("Any device").tag(Int32(0))
+                            ForEach(model.midiDevices) { d in Text(d.name).tag(d.id) }
+                            if let id = model.layers[index].midiDevice, id != 0,
+                               !model.midiDevices.contains(where: { $0.id == id }) {
+                                Text("\(model.layers[index].midiDeviceName ?? "Device") (not connected)").tag(id)
+                            }
+                        }
+                    }
                     Picker("Channel", selection: layer.channel) {
                         Text("Omni (all)").tag(0)
                         ForEach(1...16, id: \.self) { Text("Channel \($0)").tag($0) }
+                    }
+                } header: { Text("MIDI input") } footer: {
+                    Text(model.isPlugin ? "The host decides which MIDI reaches this plug-in."
+                                        : "e.g. bass layer on your pedal board, keys layer on the main keyboard. The on-screen keyboard always plays every layer.")
+                }
+                if !model.isPlugin {
+                    Section {
+                        Picker("Output", selection: Binding(get: { model.layers[index].output ?? 0 },
+                                                            set: { model.layers[index].output = $0 })) {
+                            ForEach(0..<4, id: \.self) { k in
+                                Text(k == 0 ? "Main (1–2)" : "Outputs \(2 * k + 1)–\(2 * k + 2)"
+                                     + (2 * k + 2 > model.outputChannels ? " — not on this device" : "")).tag(k)
+                            }
+                        }
+                    } header: { Text("Audio output") } footer: {
+                        Text("Outputs your interface doesn't have play on Main. Reverb always plays on Main.")
                     }
                 }
             }

@@ -23,7 +23,7 @@ const SineTable& sineTable() {
 
 // ------------------------------------------------------------------ SPSC queue
 struct Command {
-    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol, Sustain };
+    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol, Sustain, LayerSource };
     Type type;
     uint8_t a, b, c;
     int32_t i;
@@ -99,6 +99,7 @@ public:
             case SYNTH_LAYER_ATTACK: state.attackScale = std::pow(4.0f, clampf(v, -1.0f, 1.0f)); break;
             case SYNTH_LAYER_RELEASE: state.releaseScale = std::pow(4.0f, clampf(v, -1.0f, 1.0f)); break;
             case SYNTH_LAYER_REVERB: reverbSend = clampf(v, 0.0f, 1.0f); break;
+            case SYNTH_LAYER_OUTPUT: output = (int)clampf(v, 0, SYNTH_MAX_OUTPUT_PAIRS - 1); break;
             default: break;
         }
     }
@@ -155,13 +156,21 @@ public:
         stackSize = 0; sustain = false; tailSamples = 0;
     }
 
-    bool accepts(int ch) const { return enabled && (channel == 0 || channel == ch + 1); }
+    // MIDI routing: a layer listens to one channel (0 = omni) from one device
+    // (midiSource 0 = any device). Source 0 on a message means the on-screen keyboard
+    // or a plug-in host: those always reach every layer.
+    int midiSource = 0;
+    int output = 0;  // output pair: 0 = main (1-2), 1 = 3-4, 2 = 5-6, 3 = 7-8
+    bool listens(int ch, int src) const {
+        return (channel == 0 || channel == ch + 1) && (midiSource == 0 || src == 0 || midiSource == src);
+    }
+    bool accepts(int ch, int src) const { return enabled && listens(ch, src); }
 
-    void noteOn(int ch, int key, int velocity) {
-        if (!accepts(ch) || key < keyLow || key > keyHigh) return;
+    void noteOn(int ch, int src, int key, int velocity) {
+        if (!accepts(ch, src) || key < keyLow || key > keyHigh) return;
         int n = key + octave * 12 + transpose;
         if (n < 0 || n > 127) return;
-        if (noteMap[key] >= 0) noteOff(ch, key);  // same key re-struck without off
+        if (noteMap[key] >= 0) noteOff(ch, src, key);  // same key re-struck without off
         noteMap[key] = n;
         float vel = clampf((float)velocity / 127.0f, 0.0f, 1.0f);
 
@@ -181,9 +190,9 @@ public:
         }
     }
 
-    void noteOff(int ch, int key) {
+    void noteOff(int ch, int src, int key) {
         if (key < 0 || key > 127) return;
-        if (!(channel == 0 || channel == ch + 1)) return;
+        if (!listens(ch, src)) return;
         int n = noteMap[key];
         if (n < 0) return;
         noteMap[key] = -1;
@@ -210,18 +219,18 @@ public:
         }
     }
 
-    void setSustain(int ch, bool on) {
-        if (!(channel == 0 || channel == ch + 1)) return;
+    void setSustain(int ch, int src, bool on) {
+        if (!listens(ch, src)) return;
         sustain = on;
         if (!on) for (auto& v : voices) if (v.sustained) { v.sustained = false; v.release(); }
     }
-    void setModWheel(int ch, float v) {
-        if (!(channel == 0 || channel == ch + 1)) return;
+    void setModWheel(int ch, int src, float v) {
+        if (!listens(ch, src)) return;
         state.modWheel = v;
         leslie.fast = v > 0.5f;
     }
-    void setBend(int ch, float v) {
-        if (!(channel == 0 || channel == ch + 1)) return;
+    void setBend(int ch, int src, float v) {
+        if (!listens(ch, src)) return;
         state.pitchBend = v;
     }
 
@@ -340,28 +349,29 @@ struct SynthEngine {
     SpscQueue<512> uiQ;
     std::atomic_flag uiLock = ATOMIC_FLAG_INIT;
     float master = 0.7f;
-    float limGain = 1.0f;
+    float limGain[SYNTH_MAX_OUTPUT_PAIRS] = {1.0f, 1.0f, 1.0f, 1.0f};
     std::atomic<float> peak{0.0f};
     std::atomic<int32_t> voices{0};
-    float L[Part::kMaxBlock], R[Part::kMaxBlock], sL[Part::kMaxBlock], sR[Part::kMaxBlock];
+    float busL[SYNTH_MAX_OUTPUT_PAIRS][Part::kMaxBlock], busR[SYNTH_MAX_OUTPUT_PAIRS][Part::kMaxBlock];
+    float sL[Part::kMaxBlock], sR[Part::kMaxBlock];
 
-    void handleMidi(uint8_t status, uint8_t d1, uint8_t d2) {
+    void handleMidi(int src, uint8_t status, uint8_t d1, uint8_t d2) {
         const int type = status & 0xF0, ch = status & 0x0F;
         switch (type) {
             case 0x90:
-                if (d2 > 0) { for (auto& p : parts) p.noteOn(ch, d1, d2); break; }
+                if (d2 > 0) { for (auto& p : parts) p.noteOn(ch, src, d1, d2); break; }
                 [[fallthrough]];
-            case 0x80: for (auto& p : parts) p.noteOff(ch, d1); break;
+            case 0x80: for (auto& p : parts) p.noteOff(ch, src, d1); break;
             case 0xB0:
-                if (d1 == 1) for (auto& p : parts) p.setModWheel(ch, d2 / 127.0f);
-                else if (d1 == 64) for (auto& p : parts) p.setSustain(ch, d2 >= 64);
+                if (d1 == 1) for (auto& p : parts) p.setModWheel(ch, src, d2 / 127.0f);
+                else if (d1 == 64) for (auto& p : parts) p.setSustain(ch, src, d2 >= 64);
                 else if (d1 == 120) for (auto& p : parts) p.allSoundOff();
                 else if (d1 == 123 || d1 == 121) for (auto& p : parts) p.allNotesOff();
                 break;
             case 0xE0: {
                 int v = ((int)d2 << 7) | d1;
                 float b = (float)(v - 8192) / 8192.0f;
-                for (auto& p : parts) p.setBend(ch, clampf(b, -1.0f, 1.0f));
+                for (auto& p : parts) p.setBend(ch, src, clampf(b, -1.0f, 1.0f));
                 break;
             }
             default: break;
@@ -370,43 +380,59 @@ struct SynthEngine {
 
     void apply(const Command& c) {
         switch (c.type) {
-            case Command::Midi: handleMidi(c.a, c.b, c.c); break;
-            case Command::NoteOn: handleMidi(0x90, c.a, c.b); break;
-            case Command::NoteOff: handleMidi(0x80, c.a, 0); break;
-            case Command::ModWheel: for (auto& p : parts) p.setModWheel(0, c.f); break;
-            case Command::Bend: for (auto& p : parts) p.setBend(0, c.f); break;
+            case Command::Midi: handleMidi(c.i, c.a, c.b, c.c); break;
+            case Command::NoteOn: handleMidi(0, 0x90, c.a, c.b); break;
+            case Command::NoteOff: handleMidi(0, 0x80, c.a, 0); break;
+            case Command::ModWheel: for (auto& p : parts) p.setModWheel(0, 0, c.f); break;
+            case Command::Bend: for (auto& p : parts) p.setBend(0, 0, c.f); break;
             case Command::AllOff: for (auto& p : parts) p.allSoundOff(); break;
-            case Command::Sustain: for (auto& p : parts) p.setSustain(0, c.a != 0); break;
+            case Command::Sustain: for (auto& p : parts) p.setSustain(0, 0, c.a != 0); break;
             case Command::LayerPreset: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setPreset(c.i); break;
             case Command::LayerParam: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setParam(c.i, c.f); break;
+            case Command::LayerSource:
+                if (c.a < SYNTH_NUM_LAYERS) { parts[c.a].allNotesOff(); parts[c.a].midiSource = c.i; }
+                break;
             case Command::MasterVol: master = clampf(c.f, 0.0f, 1.0f); break;
         }
     }
 
-    void render(float* outL, float* outR, int frames) {
+    // Renders into `pairs` stereo outputs (channels[2k], channels[2k+1]). A layer whose
+    // output pair doesn't exist on this device plays on the main pair instead.
+    void render(float* const* channels, int pairs, int frames) {
         for (auto& p : parts) p.collectSound();
         Command c;
         while (uiQ.pop(c)) apply(c);
         while (midiQ.pop(c)) apply(c);
 
+        pairs = std::max(1, std::min(pairs, (int)SYNTH_MAX_OUTPUT_PAIRS));
         float pk = 0.0f;
         int done = 0;
         const float rel = std::exp(-1.0f / (0.12f * fs));
         while (done < frames) {
             int n = std::min(frames - done, (int)Part::kMaxBlock);
-            std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n);
+            for (int b = 0; b < pairs; ++b) {
+                std::memset(busL[b], 0, sizeof(float) * (size_t)n); std::memset(busR[b], 0, sizeof(float) * (size_t)n);
+            }
             std::memset(sL, 0, sizeof(float) * (size_t)n); std::memset(sR, 0, sizeof(float) * (size_t)n);
-            for (auto& p : parts) p.render(L, R, sL, sR, n);
-            reverb.process(sL, sR, L, R, n);
-            // master: gain + transparent peak limiter + safety soft clip
-            for (int i = 0; i < n; ++i) {
-                float l = L[i] * master, r = R[i] * master;
-                float a = std::max(std::fabs(l), std::fabs(r));
-                float target = a > 0.92f ? 0.92f / a : 1.0f;
-                if (target < limGain) limGain = target; else limGain = target + (limGain - target) * rel;
-                l = clampf(l * limGain, -0.98f, 0.98f); r = clampf(r * limGain, -0.98f, 0.98f);
-                outL[done + i] = l; outR[done + i] = r;
-                pk = std::max(pk, std::max(std::fabs(l), std::fabs(r)));
+            for (auto& p : parts) {
+                int b = p.output < pairs ? p.output : 0;
+                p.render(busL[b], busR[b], sL, sR, n);
+            }
+            reverb.process(sL, sR, busL[0], busR[0], n);  // the room lives on the main outputs
+            // per output pair: master gain + transparent peak limiter
+            for (int b = 0; b < pairs; ++b) {
+                float* outL = channels[2 * b] + done;
+                float* outR = channels[2 * b + 1] + done;
+                float& g = limGain[b];
+                for (int i = 0; i < n; ++i) {
+                    float l = busL[b][i] * master, r = busR[b][i] * master;
+                    float a = std::max(std::fabs(l), std::fabs(r));
+                    float target = a > 0.92f ? 0.92f / a : 1.0f;
+                    if (target < g) g = target; else g = target + (g - target) * rel;
+                    l = clampf(l * g, -0.98f, 0.98f); r = clampf(r * g, -0.98f, 0.98f);
+                    outL[i] = l; outR[i] = r;
+                    pk = std::max(pk, std::max(std::fabs(l), std::fabs(r)));
+                }
             }
             done += n;
         }
@@ -433,7 +459,8 @@ void synth_destroy(SynthEngine* e) { delete e; }
 
 void synth_render(SynthEngine* e, float* l, float* r, int32_t frames) {
     if (!e) { std::memset(l, 0, sizeof(float) * (size_t)frames); std::memset(r, 0, sizeof(float) * (size_t)frames); return; }
-    e->render(l, r, frames);
+    float* ch[2] = {l, r};
+    e->render(ch, 1, frames);
 }
 
 static inline void pushUI(SynthEngine* e, Command c) {
@@ -443,6 +470,24 @@ static inline void pushUI(SynthEngine* e, Command c) {
     while (e->uiLock.test_and_set(std::memory_order_acquire)) {}
     e->uiQ.push(c);
     e->uiLock.clear(std::memory_order_release);
+}
+
+void synth_render_multi(SynthEngine* e, float* const* channels, int32_t channelCount, int32_t frames) {
+    if (!e || !channels || channelCount < 2) return;
+    int pairs = std::min((int)channelCount / 2, (int)SYNTH_MAX_OUTPUT_PAIRS);
+    e->render(channels, pairs, frames);
+    for (int c = pairs * 2; c < channelCount; ++c)  // extra channels (odd count, > 8): silence
+        if (channels[c]) std::memset(channels[c], 0, sizeof(float) * (size_t)frames);
+}
+
+void synth_midi_from(SynthEngine* e, int32_t source, uint8_t status, uint8_t d1, uint8_t d2) {
+    if (!e) return;
+    Command c{Command::Midi, status, d1, d2, source, 0.0f};
+    e->midiQ.push(c);
+}
+
+void synth_set_layer_midi_source(SynthEngine* e, int32_t layer, int32_t source) {
+    pushUI(e, {Command::LayerSource, (uint8_t)layer, 0, 0, source, 0});
 }
 
 void synth_midi(SynthEngine* e, uint8_t status, uint8_t d1, uint8_t d2) {
@@ -481,7 +526,7 @@ void synth_set_sample_rate(SynthEngine* e, double sampleRate) {
     for (int i = 0; i < SYNTH_NUM_LAYERS; ++i) e->parts[i].setSampleRate(e->fs, i);
     e->reverb.clear();
     e->reverb.init(e->fs);
-    e->limGain = 1.0f;
+    for (auto& g : e->limGain) g = 1.0f;
 }
 
 int32_t synth_preset_count(void) { return presetCount(); }

@@ -275,6 +275,51 @@ int main() {
         synth_destroy(e);
     }
 
+    // ---- MIDI device routing: layer 1 listens only to device 7, layer 2 to any device.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_midi_source(e, 0, 7);
+        synth_set_layer_preset(e, 1, findPreset("FM Tine EP"));
+        synth_set_layer_param(e, 1, SYNTH_LAYER_ENABLED, 1);
+        synth_midi_from(e, 3, 0x90, 60, 100);  // device 3: only the "any device" layer plays
+        renderEngine(e, 960);
+        CHECK(synth_active_voices(e) == 1, "MIDI routing: other device reaches only the unassigned layer (%d voices)", synth_active_voices(e));
+        synth_midi_from(e, 7, 0x90, 64, 100);  // device 7: both layers
+        renderEngine(e, 960);
+        CHECK(synth_active_voices(e) == 3, "MIDI routing: assigned device reaches its layer too (%d voices)", synth_active_voices(e));
+        synth_midi_from(e, 3, 0x80, 64, 0);    // note-off from the wrong device must not release layer 1
+        renderEngine(e, 960);
+        synth_note_on(e, 67, 100);             // on-screen keyboard reaches every layer
+        renderEngine(e, 960);
+        CHECK(synth_active_voices(e) >= 4, "MIDI routing: on-screen keyboard plays every layer (%d voices)", synth_active_voices(e));
+        synth_destroy(e);
+    }
+    // ---- Separate outputs: a layer on outputs 3-4 is silent on 1-2 (and vice versa).
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        synth_set_layer_param(e, 0, SYNTH_LAYER_REVERB, 0.0f);
+        synth_set_layer_param(e, 0, SYNTH_LAYER_OUTPUT, 1);
+        synth_midi(e, 0x90, 45, 110);
+        std::vector<float> ch[4];
+        float* ptr[4];
+        for (int k = 0; k < 4; ++k) { ch[k].assign(4800, 0.0f); ptr[k] = ch[k].data(); }
+        for (int pos = 0; pos < 4800; pos += 256) {
+            float* off[4]; for (int k = 0; k < 4; ++k) off[k] = ptr[k] + pos;
+            synth_render_multi(e, off, 4, std::min(256, 4800 - pos));
+        }
+        float main = 0, aux = 0;
+        for (int i = 0; i < 4800; ++i) { main = std::fmax(main, std::fabs(ch[0][i])); aux = std::fmax(aux, std::fabs(ch[2][i])); }
+        CHECK(main < 1e-6f && aux > 0.05f, "separate outputs: layer plays on 3-4 only (main %.4f, 3-4 %.3f)", main, aux);
+        // only 2 channels available -> folds back onto the main pair
+        std::vector<float> L(4800), R(4800);
+        for (int pos = 0; pos < 4800; pos += 256) synth_render(e, &L[pos], &R[pos], std::min(256, 4800 - pos));
+        float m2 = 0; for (float v : L) m2 = std::fmax(m2, std::fabs(v));
+        CHECK(m2 > 0.05f, "separate outputs: falls back to main when the device has 2 channels (%.3f)", m2);
+        synth_destroy(e);
+    }
+
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

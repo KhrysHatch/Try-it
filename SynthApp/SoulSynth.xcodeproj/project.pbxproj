@@ -13,6 +13,7 @@
 		69958399C9409579F7B21086 /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813DDFEFA8EBA99163BD9437 /* AudioEngine.swift */; };
 		723D1FFBD58802AC7F601DA8 /* MIDIManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553E41755F4129DE0678EA2A /* MIDIManager.swift */; };
 		0F3BF87DBC7B5BE1514AB571 /* BluetoothMIDIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 272C15AB9617745A2F862080 /* BluetoothMIDIView.swift */; };
+		BA1FB24FA55B906FE51B4912 /* AudioMIDISettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9933A9979EA492CBA8BDAF14 /* AudioMIDISettingsView.swift */; };
 		46060D00DD04C650B9C535A6 /* SynthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FAFC83BD3A15E2639E7F87C /* SynthModel.swift */; };
 		0D67504609A14BB972D5BB6F /* LayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34F527079202E835C40EF46 /* LayerViews.swift */; };
 		579412C106C51E56FD5873CC /* SoundEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7650F3C265F31170DE36DCE /* SoundEditorView.swift */; };
@@ -65,6 +66,7 @@
 		813DDFEFA8EBA99163BD9437 /* AudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioEngine.swift"; sourceTree = "<group>"; };
 		553E41755F4129DE0678EA2A /* MIDIManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MIDIManager.swift"; sourceTree = "<group>"; };
 		272C15AB9617745A2F862080 /* BluetoothMIDIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothMIDIView.swift"; sourceTree = "<group>"; };
+		9933A9979EA492CBA8BDAF14 /* AudioMIDISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioMIDISettingsView.swift"; sourceTree = "<group>"; };
 		DE44BF3165F71D5C5A1002FA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		91B5A760AD15F416B985CBF6 /* SoulSynth-mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynth-mac.entitlements"; sourceTree = "<group>"; };
 		91E2A5905B73A33DCB91534A /* SoulSynth-appgroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynth-appgroup.entitlements"; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				813DDFEFA8EBA99163BD9437 /* AudioEngine.swift */,
 				553E41755F4129DE0678EA2A /* MIDIManager.swift */,
 				272C15AB9617745A2F862080 /* BluetoothMIDIView.swift */,
+				9933A9979EA492CBA8BDAF14 /* AudioMIDISettingsView.swift */,
 				DE44BF3165F71D5C5A1002FA /* Info.plist */,
 				91B5A760AD15F416B985CBF6 /* SoulSynth-mac.entitlements */,
 				91E2A5905B73A33DCB91534A /* SoulSynth-appgroup.entitlements */,
@@ -289,6 +292,7 @@
 				69958399C9409579F7B21086 /* AudioEngine.swift in Sources */,
 				723D1FFBD58802AC7F601DA8 /* MIDIManager.swift in Sources */,
 				0F3BF87DBC7B5BE1514AB571 /* BluetoothMIDIView.swift in Sources */,
+				BA1FB24FA55B906FE51B4912 /* AudioMIDISettingsView.swift in Sources */,
 				46060D00DD04C650B9C535A6 /* SynthModel.swift in Sources */,
 				0D67504609A14BB972D5BB6F /* LayerViews.swift in Sources */,
 				579412C106C51E56FD5873CC /* SoundEditorView.swift in Sources */,

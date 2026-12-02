@@ -3,11 +3,13 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var model: SynthModel
     @EnvironmentObject var midi: MIDIManager
+    @EnvironmentObject var audio: AudioEngine
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showBluetooth = false
     @State private var voices = 0
     @State private var peak: Float = 0
     @State private var showLibrary = false
+    @State private var showSettings = false
 
     private let meterTimer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
@@ -31,6 +33,12 @@ struct ContentView: View {
             peak = model.outputPeak
         }
         .sheet(isPresented: $showBluetooth) { BluetoothMIDIView() }
+        .sheet(isPresented: $showSettings) {
+            AudioMIDISettingsView()
+                .environmentObject(model)
+                .environmentObject(midi)
+                .environmentObject(audio)
+        }
         .sheet(isPresented: $showLibrary) {
             LibraryView().environmentObject(model).environmentObject(model.library)
         }
@@ -68,6 +76,15 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .accessibilityLabel("My Sounds")
+            Button { showSettings = true } label: {
+                if sizeClass == .regular {
+                    Label("Audio & MIDI", systemImage: "gearshape")
+                } else {
+                    Image(systemName: "gearshape")
+                }
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Audio and MIDI settings")
             Button { showBluetooth = true } label: {
                 Image(systemName: "dot.radiowaves.left.and.right")
             }
