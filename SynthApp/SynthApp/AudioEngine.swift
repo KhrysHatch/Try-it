@@ -1,4 +1,7 @@
 import AVFoundation
+#if canImport(CoreAudio)
+import CoreAudio  // UnsafeMutableAudioBufferListPointer on Mac Catalyst
+#endif
 
 /// Owns the C++ synth engine and feeds it to the hardware through an AVAudioSourceNode.
 /// The render block calls straight into C — no Swift allocation or locking on the

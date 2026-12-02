@@ -1,5 +1,8 @@
 import AVFoundation
 import AudioToolbox
+#if canImport(CoreAudio)
+import CoreAudio  // UnsafeMutableAudioBufferListPointer on Mac Catalyst
+#endif
 
 /// Soul Synth as an Audio Unit v3 instrument (GarageBand, Logic Pro, MainStage, AUM…).
 /// The host feeds MIDI through the render call; the 4-layer setup, including any
