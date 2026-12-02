@@ -7,11 +7,11 @@ def gid(s): return hashlib.md5(s.encode()).hexdigest()[:24].upper()
 
 APP_SWIFT = ["SoulSynthApp.swift", "ContentView.swift", "KeyboardView.swift", "AudioEngine.swift",
              "MIDIManager.swift", "BluetoothMIDIView.swift"]
-APP_OTHER = ["Info.plist", "SoulSynth.entitlements"]
+APP_OTHER = ["Info.plist", "SoulSynth-mac.entitlements", "SoulSynth-appgroup.entitlements"]
 SHARED_SWIFT = ["SynthModel.swift", "LayerViews.swift", "SoundEditorView.swift", "SoundLibrary.swift"]
 SHARED_OTHER = ["Synth-Bridging-Header.h"]
 AU_SWIFT = ["SoulSynthAudioUnit.swift", "AudioUnitViewController.swift"]
-AU_OTHER = ["Info.plist", "SoulSynthAU.entitlements"]
+AU_OTHER = ["Info.plist", "SoulSynthAU-mac.entitlements", "SoulSynthAU-appgroup.entitlements"]
 CPP = ["SynthEngine.cpp", "Presets.cpp", "SoundFile.cpp"]
 HDR = ["SynthEngine.h", "SoundFile.h", "DSP.h", "Filters.h", "Voice.h", "Effects.h", "Preset.h"]
 
@@ -152,7 +152,9 @@ a("/* End PBXTargetDependency section */\n\n")
 a("/* Begin XCBuildConfiguration section */\n")
 def cfg(i, name, settings):
     s = f"\t\t{i} /* {name} */ = {{\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {{\n"
-    for k in sorted(settings): s += f"\t\t\t\t{k} = {settings[k]};\n"
+    for k in sorted(settings):
+        key = f'"{k}"' if any(c in k for c in "[]=*") else k
+        s += f"\t\t\t\t{key} = {settings[k]};\n"
     s += f"\t\t\t}};\n\t\t\tname = {name};\n\t\t}};\n"
     a(s)
 def plist_list(*items):
@@ -176,9 +178,19 @@ shared_target = {
     # The DSP must be optimised even in Debug or 4 layers of pads can glitch.
     "GCC_OPTIMIZATION_LEVEL": "3",
     "INFOPLIST_KEY_CFBundleDisplayName": '"Soul Synth"',
+    # Mac: built with Mac Catalyst (works on Intel and Apple Silicon), signed to run
+    # locally so no paid developer account is needed, sandboxed as macOS requires for
+    # Audio Unit extensions.
+    "SUPPORTS_MACCATALYST": "YES",
+    "DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER": "NO",
+    "CODE_SIGN_IDENTITY[sdk=macosx*]": '"-"',
+    "CODE_SIGN_STYLE[sdk=macosx*]": "Manual",
+    # iOS with a free Apple ID: App Groups aren't allowed, so no entitlements on iOS.
+    # With a paid account, set CODE_SIGN_ENTITLEMENTS to the *-appgroup files to share
+    # My Sounds between the app and the plug-in.
 }
 app = {**shared_target,
-    "INFOPLIST_FILE": "SynthApp/Info.plist", "CODE_SIGN_ENTITLEMENTS": "SynthApp/SoulSynth.entitlements",
+    "INFOPLIST_FILE": "SynthApp/Info.plist", "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "SynthApp/SoulSynth-mac.entitlements",
     "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SoulSynth",
     "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
     "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
@@ -189,7 +201,7 @@ app = {**shared_target,
     "LD_RUNPATH_SEARCH_PATHS": plist_list("$(inherited)", "@executable_path/Frameworks"),
 }
 au = {**shared_target,
-    "INFOPLIST_FILE": "SoulSynthAU/Info.plist", "CODE_SIGN_ENTITLEMENTS": "SoulSynthAU/SoulSynthAU.entitlements",
+    "INFOPLIST_FILE": "SoulSynthAU/Info.plist", "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "SoulSynthAU/SoulSynthAU-mac.entitlements",
     "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SoulSynth.AU", "SKIP_INSTALL": "YES",
     "APPLICATION_EXTENSION_API_ONLY": "YES",
     "LD_RUNPATH_SEARCH_PATHS": plist_list("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"),
@@ -210,4 +222,41 @@ for g, fs in groups.items():
         assert os.path.exists(os.path.join(gpath[g], f)), f"missing {gpath[g]}/{f}"
 os.makedirs("SoulSynth.xcodeproj", exist_ok=True)
 open("SoulSynth.xcodeproj/project.pbxproj", "w").write("".join(L))
+
+ref = f"""<BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{APP_T}"
+               BuildableName = "SoulSynth.app"
+               BlueprintName = "SoulSynth"
+               ReferencedContainer = "container:SoulSynth.xcodeproj">
+            </BuildableReference>"""
+scheme = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion = "1500" version = "1.7">
+   <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
+            {ref}
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
+   </TestAction>
+   <LaunchAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
+      <BuildableProductRunnable runnableDebuggingMode = "0">
+         {ref}
+      </BuildableProductRunnable>
+   </LaunchAction>
+   <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
+      <BuildableProductRunnable runnableDebuggingMode = "0">
+         {ref}
+      </BuildableProductRunnable>
+   </ProfileAction>
+   <AnalyzeAction buildConfiguration = "Debug">
+   </AnalyzeAction>
+   <ArchiveAction buildConfiguration = "Release" revealArchiveInOrganizer = "YES">
+   </ArchiveAction>
+</Scheme>
+"""
+os.makedirs("SoulSynth.xcodeproj/xcshareddata/xcschemes", exist_ok=True)
+open("SoulSynth.xcodeproj/xcshareddata/xcschemes/SoulSynth.xcscheme", "w").write(scheme)
 print("wrote SoulSynth.xcodeproj/project.pbxproj")

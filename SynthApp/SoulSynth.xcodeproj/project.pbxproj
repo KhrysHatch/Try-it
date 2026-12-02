@@ -66,7 +66,8 @@
 		553E41755F4129DE0678EA2A /* MIDIManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MIDIManager.swift"; sourceTree = "<group>"; };
 		272C15AB9617745A2F862080 /* BluetoothMIDIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothMIDIView.swift"; sourceTree = "<group>"; };
 		DE44BF3165F71D5C5A1002FA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
-		786ED7CCB55AC6E5BE6A8503 /* SoulSynth.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynth.entitlements"; sourceTree = "<group>"; };
+		91B5A760AD15F416B985CBF6 /* SoulSynth-mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynth-mac.entitlements"; sourceTree = "<group>"; };
+		91E2A5905B73A33DCB91534A /* SoulSynth-appgroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynth-appgroup.entitlements"; sourceTree = "<group>"; };
 		9FAFC83BD3A15E2639E7F87C /* SynthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SynthModel.swift"; sourceTree = "<group>"; };
 		A34F527079202E835C40EF46 /* LayerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LayerViews.swift"; sourceTree = "<group>"; };
 		B7650F3C265F31170DE36DCE /* SoundEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SoundEditorView.swift"; sourceTree = "<group>"; };
@@ -75,7 +76,8 @@
 		76158087AFF02431698783BA /* SoulSynthAudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SoulSynthAudioUnit.swift"; sourceTree = "<group>"; };
 		33551876846596407C52B95C /* AudioUnitViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioUnitViewController.swift"; sourceTree = "<group>"; };
 		774784937B8A061347F5A391 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
-		9D1E53A8B946549DF9756998 /* SoulSynthAU.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynthAU.entitlements"; sourceTree = "<group>"; };
+		92F5EDF4970EEBAEEA396FB4 /* SoulSynthAU-mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynthAU-mac.entitlements"; sourceTree = "<group>"; };
+		25CD17212586341E78F034A7 /* SoulSynthAU-appgroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SoulSynthAU-appgroup.entitlements"; sourceTree = "<group>"; };
 		D8F312DF4CD266311006BE86 /* SynthEngine.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "SynthEngine.cpp"; sourceTree = "<group>"; };
 		1B2B519EF23DB7951CFEB297 /* Presets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "Presets.cpp"; sourceTree = "<group>"; };
 		DBF25FDEE1F51FA24817A54E /* SoundFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "SoundFile.cpp"; sourceTree = "<group>"; };
@@ -127,7 +129,8 @@
 				553E41755F4129DE0678EA2A /* MIDIManager.swift */,
 				272C15AB9617745A2F862080 /* BluetoothMIDIView.swift */,
 				DE44BF3165F71D5C5A1002FA /* Info.plist */,
-				786ED7CCB55AC6E5BE6A8503 /* SoulSynth.entitlements */,
+				91B5A760AD15F416B985CBF6 /* SoulSynth-mac.entitlements */,
+				91E2A5905B73A33DCB91534A /* SoulSynth-appgroup.entitlements */,
 			);
 			path = "SynthApp";
 			sourceTree = "<group>";
@@ -150,7 +153,8 @@
 				76158087AFF02431698783BA /* SoulSynthAudioUnit.swift */,
 				33551876846596407C52B95C /* AudioUnitViewController.swift */,
 				774784937B8A061347F5A391 /* Info.plist */,
-				9D1E53A8B946549DF9756998 /* SoulSynthAU.entitlements */,
+				92F5EDF4970EEBAEEA396FB4 /* SoulSynthAU-mac.entitlements */,
+				25CD17212586341E78F034A7 /* SoulSynthAU-appgroup.entitlements */,
 			);
 			path = "SoulSynthAU";
 			sourceTree = "<group>";
@@ -373,9 +377,12 @@
 		8D7C80215157D826868F9F70 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = SynthApp/SoulSynth.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = SynthApp/SoulSynth-mac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "";
 				GCC_OPTIMIZATION_LEVEL = 3;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -395,6 +402,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Shared/Synth-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -404,9 +412,12 @@
 		73DEF0AE8B25472E0C833F87 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = SynthApp/SoulSynth.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = SynthApp/SoulSynth-mac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "";
 				GCC_OPTIMIZATION_LEVEL = 3;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -426,6 +437,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Shared/Synth-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -436,9 +448,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = SoulSynthAU/SoulSynthAU.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = SoulSynthAU/SoulSynthAU-mac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "";
 				GCC_OPTIMIZATION_LEVEL = 3;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -454,6 +469,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth.AU;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Shared/Synth-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -464,9 +480,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = SoulSynthAU/SoulSynthAU.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = SoulSynthAU/SoulSynthAU-mac.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGN_STYLE[sdk=macosx*]" = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = "";
 				GCC_OPTIMIZATION_LEVEL = 3;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -482,6 +501,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.SoulSynth.AU;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Shared/Synth-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
