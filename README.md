@@ -34,7 +34,7 @@ or a Mac running the app.
 | C / V | velocity down / up |
 | Tab (hold) | sustain |
 | 1 / 2 (hold) | pitch bend down / up |
-| 3–8 | modulation (3 = off, 8 = full; above 5 switches the Leslie to fast) |
+| 3–8 | modulation (3 = off, 8 = full; 6–8 switch the Leslie to fast) |
 
 Keys are matched by their physical position, so the layout works on any keyboard
 language. The on-screen keys show their letters while Musical Typing is on.
