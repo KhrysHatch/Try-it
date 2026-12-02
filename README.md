@@ -17,6 +17,28 @@ MIDI keyboard. It has:
 The reasoning behind the sound, meaning why the emulations work, is in
 [`docs/SOUND_DESIGN.md`](docs/SOUND_DESIGN.md).
 
+## Play from your computer keyboard (Musical Typing)
+
+Press **⌘K** (or tap the keyboard button) to toggle Musical Typing. It uses the same
+layout as GarageBand, and it works with an iPad keyboard, a Bluetooth keyboard,
+or a Mac running the app.
+
+```
+  W E   T Y U   O P          black keys
+ A S D F G H J K L ; '       white keys (A = C)
+```
+
+| Key | Action |
+|---|---|
+| Z / X | octave down / up |
+| C / V | velocity down / up |
+| Tab (hold) | sustain |
+| 1 / 2 (hold) | pitch bend down / up |
+| 3–8 | modulation (3 = off, 8 = full; above 5 switches the Leslie to fast) |
+
+Keys are matched by their physical position, so the layout works on any keyboard
+language. The on-screen keys show their letters while Musical Typing is on.
+
 ## Layout
 
 ```

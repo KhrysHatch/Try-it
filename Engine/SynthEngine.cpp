@@ -18,7 +18,7 @@ const SineTable& sineTable() {
 
 // ------------------------------------------------------------------ SPSC queue
 struct Command {
-    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol };
+    enum Type : uint8_t { Midi, NoteOn, NoteOff, ModWheel, Bend, AllOff, LayerPreset, LayerParam, MasterVol, Sustain };
     Type type;
     uint8_t a, b, c;
     int32_t i;
@@ -317,6 +317,7 @@ struct SynthEngine {
             case Command::ModWheel: for (auto& p : parts) p.setModWheel(0, c.f); break;
             case Command::Bend: for (auto& p : parts) p.setBend(0, c.f); break;
             case Command::AllOff: for (auto& p : parts) p.allSoundOff(); break;
+            case Command::Sustain: for (auto& p : parts) p.setSustain(0, c.a != 0); break;
             case Command::LayerPreset: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setPreset(c.i); break;
             case Command::LayerParam: if (c.a < SYNTH_NUM_LAYERS) parts[c.a].setParam(c.i, c.f); break;
             case Command::MasterVol: master = clampf(c.f, 0.0f, 1.0f); break;
@@ -387,6 +388,7 @@ void synth_note_off(SynthEngine* e, int32_t note) { pushUI(e, {Command::NoteOff,
 void synth_mod_wheel(SynthEngine* e, float v) { pushUI(e, {Command::ModWheel, 0, 0, 0, 0, v}); }
 void synth_pitch_bend(SynthEngine* e, float v) { pushUI(e, {Command::Bend, 0, 0, 0, 0, v}); }
 void synth_all_notes_off(SynthEngine* e) { pushUI(e, {Command::AllOff, 0, 0, 0, 0, 0}); }
+void synth_sustain(SynthEngine* e, int32_t on) { pushUI(e, {Command::Sustain, (uint8_t)(on ? 1 : 0), 0, 0, 0, 0}); }
 void synth_set_layer_preset(SynthEngine* e, int32_t layer, int32_t idx) {
     pushUI(e, {Command::LayerPreset, (uint8_t)layer, 0, 0, idx, 0});
 }

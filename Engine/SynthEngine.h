@@ -50,6 +50,7 @@ void synth_note_off(SynthEngine* engine, int32_t note);
 void synth_mod_wheel(SynthEngine* engine, float value);  // 0..1
 void synth_pitch_bend(SynthEngine* engine, float value); // -1..1
 void synth_all_notes_off(SynthEngine* engine);
+void synth_sustain(SynthEngine* engine, int32_t on);       // on-screen / computer-keyboard sustain
 
 void synth_set_layer_preset(SynthEngine* engine, int32_t layer, int32_t presetIndex);
 void synth_set_layer_param(SynthEngine* engine, int32_t layer, int32_t param, float value);

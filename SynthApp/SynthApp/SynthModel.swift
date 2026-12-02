@@ -46,6 +46,9 @@ final class SynthModel: ObservableObject {
         didSet { if let s = audio.synth { synth_set_master_volume(s, masterVolume) } }
     }
     @Published var keyboardOctave: Int = 4
+    /// Musical Typing (⌘K): play from a computer / iPad keyboard, GarageBand layout.
+    @Published var musicalTyping = false
+    @Published var typingVelocity: Int = 100
     @Published var modWheel: Float = 0 {
         didSet { if let s = audio.synth { synth_mod_wheel(s, modWheel) } }
     }
@@ -148,6 +151,22 @@ final class SynthModel: ObservableObject {
         if let s = audio.synth { synth_note_off(s, Int32(note)) }
     }
 
+    func sustain(_ on: Bool) {
+        if let s = audio.synth { synth_sustain(s, on ? 1 : 0) }
+    }
+
+    /// Handles the non-note keys of Musical Typing (same as GarageBand):
+    /// Z/X octave, C/V velocity, Tab sustain, 1/2 pitch bend, 3–8 modulation.
+    func handle(_ command: TypingCommand) {
+        switch command {
+        case .octave(let d): keyboardOctave = min(7, max(0, keyboardOctave + d))
+        case .velocity(let d): typingVelocity = min(127, max(1, typingVelocity + d))
+        case .sustain(let on): sustain(on)
+        case .bend(let v): pitchBend(v)
+        case .modulation(let v): modWheel = v
+        }
+    }
+
     func pitchBend(_ v: Float) {
         if let s = audio.synth { synth_pitch_bend(s, v) }
     }
@@ -204,6 +223,10 @@ final class SynthModel: ObservableObject {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
         }
     }
+}
+
+enum TypingCommand {
+    case octave(Int), velocity(Int), sustain(Bool), bend(Float), modulation(Float)
 }
 
 extension Int {

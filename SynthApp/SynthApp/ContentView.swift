@@ -28,8 +28,11 @@ struct ContentView: View {
             PerformanceBar()
             KeyboardView(lowestNote: model.keyboardOctave * 12 + 12,
                          octaves: sizeClass == .regular ? 3 : 2,
+                         typingEnabled: model.musicalTyping,
+                         typingVelocity: model.typingVelocity,
                          onNoteOn: { n, v in model.noteOn(n, velocity: v) },
-                         onNoteOff: { n in model.noteOff(n) })
+                         onNoteOff: { n in model.noteOff(n) },
+                         onTyping: { cmd in model.handle(cmd) })
                 .frame(height: sizeClass == .regular ? 190 : 150)
         }
         .background(Theme.background.ignoresSafeArea())
@@ -113,6 +116,21 @@ struct PerformanceBar: View {
 
     var body: some View {
         HStack(spacing: 14) {
+            Button { model.musicalTyping.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "keyboard")
+                    if model.musicalTyping {
+                        Text("Vel \(model.typingVelocity)").font(.caption.monospacedDigit())
+                    } else if sizeClass == .regular {
+                        Text("⌘K").font(.caption)
+                    }
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(model.musicalTyping ? Theme.accent : nil)
+            .keyboardShortcut("k", modifiers: .command)
+            .accessibilityLabel("Musical Typing")
+            .help("Musical Typing — play with your computer keyboard (⌘K)")
             HStack(spacing: 4) {
                 Button { model.keyboardOctave = max(0, model.keyboardOctave - 1) } label: { Image(systemName: "minus") }
                 Text("C\(model.keyboardOctave)").font(.caption.monospacedDigit()).frame(width: 30)
