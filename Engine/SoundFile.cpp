@@ -134,7 +134,7 @@ const ParamDef kParams[] = {
     PI("bend.range", "Pitch bend range", "Pitch & modulation", ALL, 0, 24, bendRange),
 
     PE("voice.mode", "Voice mode", "Voice", ALL, kVoiceOpts, voiceMode),
-    PI("voice.polyphony", "Polyphony", "Voice", ALL, 1, 12, polyphony),
+    PI("voice.polyphony", "Polyphony", "Voice", ALL, 1, 16, polyphony),
     PF("glide.time", "Glide (s)", "Voice", ALL, 0, 1, 0, glide),
     PB("glide.legato", "Glide only when legato", "Voice", ALL, glideLegatoOnly),
 

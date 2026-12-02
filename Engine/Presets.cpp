@@ -234,7 +234,7 @@ void buildSynths(Preset* out, int& n) {
         p.op[1] = op(1.0f, 1.25f, env(0.001f, 2.4f, 0.12f, 0.4f), 0.95f, 0.25f);
         p.op[2] = op(1.0f, 0.32f, env(0.001f, 1.4f, 0.0f, 0.35f), 0.5f, 0.0f, 0.55f);
         p.op[3] = op(14.0f, 1.7f, env(0.001f, 0.13f, 0.0f, 0.1f), 0.95f, 0.35f);
-        p.polyphony = 10;
+        p.polyphony = 16;
         p.chorus = kChorusI; p.chorusMix = 0.35f; p.reverbSend = 0.2f;
         p.level = 0.596f;  // loudness-matched
         out[n++] = p;
@@ -247,7 +247,7 @@ void buildSynths(Preset* out, int& n) {
         p.op[1] = op(1.0f, 0.9f, env(0.001f, 2.8f, 0.15f, 0.5f), 0.95f, 0.3f);
         p.op[2] = op(1.0f, 0.38f, env(0.001f, 3.5f, 0.0f, 0.5f), 0.5f, 0.0f, -0.8f);
         p.op[3] = op(1.0f, 1.4f, env(0.001f, 0.6f, 0.05f, 0.3f), 0.9f, 0.3f, 1.1f);
-        p.polyphony = 10;
+        p.polyphony = 16;
         p.chorus = kChorusII; p.chorusMix = 0.45f; p.reverbSend = 0.28f;
         p.level = 0.603f;  // loudness-matched
         out[n++] = p;
@@ -259,7 +259,7 @@ void buildSynths(Preset* out, int& n) {
         for (int i = 0; i < 9; ++i) p.drawbars[i] = d[i];
         p.percussion = 0.6f; p.percHarmonic = 3.0f; p.percDecay = 0.28f; p.keyClick = 0.45f;
         p.ampEnv = env(0.002f, 0.1f, 1.0f, 0.03f);
-        p.polyphony = 12; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
+        p.polyphony = 16; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
         p.chorus = kLeslie; p.postSat = 0.35f; p.reverbSend = 0.12f;
         p.level = 0.385f;  // loudness-matched
         out[n++] = p;
@@ -271,7 +271,7 @@ void buildSynths(Preset* out, int& n) {
         for (int i = 0; i < 9; ++i) p.drawbars[i] = d[i];
         p.percussion = 0.0f; p.keyClick = 0.55f;
         p.ampEnv = env(0.002f, 0.1f, 1.0f, 0.03f);
-        p.polyphony = 12; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
+        p.polyphony = 16; p.wheelVibrato = 0.0f; p.filter = kFilterOff;
         p.chorus = kLeslie; p.postSat = 0.6f; p.reverbSend = 0.12f;
         p.level = 0.292f;  // loudness-matched
         out[n++] = p;
@@ -286,7 +286,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 1.9f; p.keyTrack = 0.6f; p.velToFilter = 0.8f;
         p.filterEnv = env(0.002f, 0.75f, 0.25f, 0.4f);
         p.ampEnv = env(0.003f, 1.6f, 0.55f, 0.45f);
-        p.polyphony = 8;
+        p.polyphony = 16;
         p.chorus = kChorusI; p.chorusMix = 0.55f; p.reverbSend = 0.22f;
         p.level = 0.676f;  // loudness-matched
         out[n++] = p;
@@ -299,7 +299,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 3.0f; p.keyTrack = 0.8f; p.velToFilter = 1.0f;
         p.filterEnv = env(0.001f, 0.12f, 0.05f, 0.05f);
         p.ampEnv = env(0.001f, 0.35f, 0.3f, 0.05f);
-        p.polyphony = 6;
+        p.polyphony = 16;
         p.chorus = kChorusOff; p.reverbSend = 0.06f;
         p.level = 0.841f;  // loudness-matched
         out[n++] = p;
@@ -316,7 +316,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 0.6f; p.keyTrack = 0.6f;
         p.filterEnv = env(0.9f, 2.0f, 0.7f, 1.5f);
         p.ampEnv = env(0.7f, 1.0f, 1.0f, 1.6f);
-        p.velToAmp = 0.3f; p.polyphony = 10; p.wheelVibrato = 0.15f;
+        p.velToAmp = 0.3f; p.polyphony = 16; p.wheelVibrato = 0.15f;
         p.chorus = kChorusI; p.chorusMix = 0.7f; p.reverbSend = 0.35f;
         p.level = 0.417f;  // loudness-matched
         out[n++] = p;
@@ -329,7 +329,7 @@ void buildSynths(Preset* out, int& n) {
         p.drift = 1.0f;
         p.filter = kSVFLow; p.cutoff = 3800.0f; p.reso = 0.05f; p.drive = 0.6f; p.keyTrack = 0.5f;
         p.ampEnv = env(0.32f, 1.0f, 1.0f, 0.9f);
-        p.velToAmp = 0.25f; p.polyphony = 10; p.wheelVibrato = 0.15f;
+        p.velToAmp = 0.25f; p.polyphony = 16; p.wheelVibrato = 0.15f;
         p.chorus = kEnsemble; p.chorusMix = 0.8f; p.reverbSend = 0.35f;
         p.level = 0.531f;  // loudness-matched
         out[n++] = p;
@@ -344,7 +344,7 @@ void buildSynths(Preset* out, int& n) {
         p.filter = kFormant; p.vowel = 0.42f; p.vowelLfo = 0.03f; p.drive = 1.0f;
         p.lfoRate = 4.8f; p.vibrato = 0.1f; p.lfoDelay = 0.35f; p.wheelVibrato = 0.0f;
         p.ampEnv = env(0.45f, 1.0f, 1.0f, 1.1f);
-        p.velToAmp = 0.3f; p.polyphony = 10;
+        p.velToAmp = 0.3f; p.polyphony = 16;
         p.chorus = kEnsemble; p.chorusMix = 0.55f; p.reverbSend = 0.45f;
         p.level = 0.684f;  // loudness-matched
         out[n++] = p;
@@ -357,7 +357,7 @@ void buildSynths(Preset* out, int& n) {
         p.op[1] = op(1.0f, 0.7f, env(0.8f, 3.0f, 0.5f, 2.0f), 0.4f, 0.2f);
         p.op[2] = op(1.0f, 0.26f, env(0.001f, 2.6f, 0.0f, 1.5f), 0.6f, 0.0f, 0.4f);
         p.op[3] = op(3.5f, 1.9f, env(0.001f, 1.8f, 0.0f, 1.0f), 0.8f, 0.3f);
-        p.polyphony = 10;
+        p.polyphony = 16;
         p.chorus = kChorusII; p.chorusMix = 0.5f; p.reverbSend = 0.45f;
         p.level = 0.653f;  // loudness-matched
         out[n++] = p;
@@ -371,7 +371,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 1.0f; p.keyTrack = 0.5f; p.lfoToFilter = 1.5f; p.lfoRate = 0.12f;
         p.filterEnv = env(2.0f, 3.0f, 0.5f, 1.5f);
         p.ampEnv = env(0.6f, 1.0f, 1.0f, 1.8f);
-        p.velToAmp = 0.25f; p.polyphony = 10; p.wheelVibrato = 0.08f;
+        p.velToAmp = 0.25f; p.polyphony = 16; p.wheelVibrato = 0.08f;
         p.chorus = kChorusII; p.chorusMix = 0.6f; p.reverbSend = 0.4f;
         p.level = 0.403f;  // loudness-matched
         out[n++] = p;
@@ -385,7 +385,7 @@ void buildSynths(Preset* out, int& n) {
         p.noise = 0.05f; p.drift = 2.0f;
         p.filter = kSVFLow; p.cutoff = 2100.0f; p.reso = 0.15f; p.drive = 0.6f; p.keyTrack = 0.4f;
         p.ampEnv = env(1.1f, 1.0f, 1.0f, 2.5f);
-        p.velToAmp = 0.2f; p.polyphony = 10;
+        p.velToAmp = 0.2f; p.polyphony = 16;
         p.chorus = kChorusI; p.chorusMix = 0.7f; p.reverbSend = 0.55f;
         p.level = 0.473f;  // loudness-matched
         out[n++] = p;
@@ -403,7 +403,7 @@ void buildSynths(Preset* out, int& n) {
         p.filterEnv = env(0.12f, 1.0f, 0.55f, 0.3f);
         p.ampEnv = env(0.03f, 0.5f, 0.9f, 0.25f);
         p.vibrato = 0.1f; p.lfoDelay = 0.5f; p.lfoRate = 5.2f;
-        p.polyphony = 8;
+        p.polyphony = 16;
         p.chorus = kChorusI; p.chorusMix = 0.3f; p.reverbSend = 0.25f;
         p.level = 0.537f;  // loudness-matched
         out[n++] = p;
@@ -418,7 +418,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 3.0f; p.keyTrack = 0.7f; p.velToFilter = 1.0f;
         p.filterEnv = env(0.02f, 0.35f, 0.25f, 0.15f);
         p.ampEnv = env(0.006f, 0.45f, 0.5f, 0.12f);
-        p.polyphony = 8;
+        p.polyphony = 16;
         p.chorus = kChorusI; p.chorusMix = 0.3f; p.reverbSend = 0.22f;
         p.level = 0.861f;  // loudness-matched
         out[n++] = p;
@@ -494,7 +494,7 @@ void buildSynths(Preset* out, int& n) {
         p.envAmt = 4.2f; p.keyTrack = 0.7f; p.velToFilter = 0.8f;
         p.filterEnv = env(0.001f, 0.24f, 0.0f, 0.2f);
         p.ampEnv = env(0.001f, 0.9f, 0.0f, 0.35f);
-        p.polyphony = 10;
+        p.polyphony = 16;
         p.chorus = kChorusII; p.chorusMix = 0.4f; p.reverbSend = 0.3f;
         p.level = 1.862f;  // loudness-matched
         out[n++] = p;
@@ -507,7 +507,7 @@ void buildSynths(Preset* out, int& n) {
         p.op[1] = op(3.5f, 1.8f, env(0.001f, 1.6f, 0.0f, 1.0f), 0.8f, 0.3f);
         p.op[2] = op(2.0f, 0.22f, env(0.001f, 1.3f, 0.0f, 0.8f), 0.6f, 0.0f, 0.3f);
         p.op[3] = op(7.0f, 1.0f, env(0.001f, 0.45f, 0.0f, 0.3f), 0.9f, 0.3f);
-        p.polyphony = 10;
+        p.polyphony = 16;
         p.chorus = kChorusII; p.chorusMix = 0.3f; p.reverbSend = 0.45f;
         p.level = 1.059f;  // loudness-matched
         out[n++] = p;

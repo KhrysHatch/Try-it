@@ -55,7 +55,7 @@ struct SpscQueue {
 // ------------------------------------------------------------------ Part (layer)
 class Part {
 public:
-    static constexpr int kMaxVoices = 12;
+    static constexpr int kMaxVoices = 16;
     static constexpr int kMaxBlock = 256;
 
     // layer settings
