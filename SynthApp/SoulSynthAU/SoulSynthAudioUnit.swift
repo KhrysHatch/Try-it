@@ -52,6 +52,12 @@ public final class SoulSynthAudioUnit: AUAudioUnit, LayerStore {
 
     public override var channelCapabilities: [NSNumber]? { [0, 2] }  // no input, stereo out
 
+    /// Hosts (and auval) ask before changing the output format: any sample rate is fine,
+    /// as long as it's stereo, non-interleaved 32-bit float (what the engine renders).
+    public override func shouldChange(to format: AVAudioFormat, for bus: AUAudioUnitBus) -> Bool {
+        format.channelCount == 2 && format.commonFormat == .pcmFormatFloat32 && !format.isInterleaved
+    }
+
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
         guard outBus.format.channelCount == 2 else {
