@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Generates SynthApp/SoulSynth.xcodeproj/project.pbxproj (app + Audio Unit extension).
+Run from the SynthApp directory:  python3 ../tools/xcode/genproj.py"""
+import hashlib, os
+
+def gid(s): return hashlib.md5(s.encode()).hexdigest()[:24].upper()
+
+APP_SWIFT = ["SoulSynthApp.swift", "ContentView.swift", "KeyboardView.swift", "AudioEngine.swift",
+             "MIDIManager.swift", "BluetoothMIDIView.swift"]
+APP_OTHER = ["Info.plist", "SoulSynth.entitlements"]
+SHARED_SWIFT = ["SynthModel.swift", "LayerViews.swift", "SoundEditorView.swift", "SoundLibrary.swift"]
+SHARED_OTHER = ["Synth-Bridging-Header.h"]
+AU_SWIFT = ["SoulSynthAudioUnit.swift", "AudioUnitViewController.swift"]
+AU_OTHER = ["Info.plist", "SoulSynthAU.entitlements"]
+CPP = ["SynthEngine.cpp", "Presets.cpp", "SoundFile.cpp"]
+HDR = ["SynthEngine.h", "SoundFile.h", "DSP.h", "Filters.h", "Voice.h", "Effects.h", "Preset.h"]
+
+FTYPE = {".swift": "sourcecode.swift", ".h": "sourcecode.c.h", ".cpp": "sourcecode.cpp.cpp",
+         ".plist": "text.plist.xml", ".entitlements": "text.plist.entitlements"}
+
+groups = {"SynthApp": APP_SWIFT + APP_OTHER, "Shared": SHARED_SWIFT + SHARED_OTHER,
+          "SoulSynthAU": AU_SWIFT + AU_OTHER, "Engine": CPP + HDR}
+gpath = {"SynthApp": "SynthApp", "Shared": "Shared", "SoulSynthAU": "SoulSynthAU", "Engine": "../Engine"}
+fr = {(g, f): gid(f"fr/{g}/{f}") for g, fs in groups.items() for f in fs}
+
+app_sources = [("SynthApp", f) for f in APP_SWIFT] + [("Shared", f) for f in SHARED_SWIFT] + [("Engine", f) for f in CPP]
+au_sources = [("SoulSynthAU", f) for f in AU_SWIFT] + [("Shared", f) for f in SHARED_SWIFT] + [("Engine", f) for f in CPP]
+bf = {}
+for t, srcs in (("app", app_sources), ("au", au_sources)):
+    for k in srcs: bf[(t,) + k] = gid(f"bf/{t}/{k[0]}/{k[1]}")
+
+P = gid("project"); MG = gid("maingroup"); PG = gid("products")
+APP_T = gid("target.app"); AU_T = gid("target.au")
+APP_PROD = gid("app.product"); AU_PROD = gid("au.product")
+EMBED_BF = gid("embed.appex"); EMBED_PHASE = gid("embed.phase")
+PROXY = gid("proxy.au"); DEP = gid("dep.au")
+ph = {k: gid("phase/" + k) for k in ["app.src", "app.fw", "app.res", "au.src", "au.fw", "au.res"]}
+CL = {k: gid("cl/" + k) for k in ["proj", "app", "au"]}
+CF = {k: gid("cf/" + k) for k in ["proj.d", "proj.r", "app.d", "app.r", "au.d", "au.r"]}
+
+L = []; a = L.append
+a("// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {\n\t};\n\tobjectVersion = 56;\n\tobjects = {\n\n")
+
+a("/* Begin PBXBuildFile section */\n")
+for (t, g, f), i in bf.items():
+    a(f"\t\t{i} /* {f} in Sources */ = {{isa = PBXBuildFile; fileRef = {fr[(g, f)]} /* {f} */; }};\n")
+a(f"\t\t{EMBED_BF} /* SoulSynthAU.appex in Embed Foundation Extensions */ = {{isa = PBXBuildFile; fileRef = {AU_PROD} /* SoulSynthAU.appex */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};\n")
+a("/* End PBXBuildFile section */\n\n")
+
+a("/* Begin PBXContainerItemProxy section */\n")
+a(f"\t\t{PROXY} /* PBXContainerItemProxy */ = {{\n\t\t\tisa = PBXContainerItemProxy;\n\t\t\tcontainerPortal = {P} /* Project object */;\n\t\t\tproxyType = 1;\n\t\t\tremoteGlobalIDString = {AU_T};\n\t\t\tremoteInfo = SoulSynthAU;\n\t\t}};\n")
+a("/* End PBXContainerItemProxy section */\n\n")
+
+a("/* Begin PBXCopyFilesBuildPhase section */\n")
+a(f"\t\t{EMBED_PHASE} /* Embed Foundation Extensions */ = {{\n\t\t\tisa = PBXCopyFilesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tdstPath = \"\";\n\t\t\tdstSubfolderSpec = 13;\n\t\t\tfiles = (\n\t\t\t\t{EMBED_BF} /* SoulSynthAU.appex in Embed Foundation Extensions */,\n\t\t\t);\n\t\t\tname = \"Embed Foundation Extensions\";\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n")
+a("/* End PBXCopyFilesBuildPhase section */\n\n")
+
+a("/* Begin PBXFileReference section */\n")
+a(f"\t\t{APP_PROD} /* SoulSynth.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SoulSynth.app; sourceTree = BUILT_PRODUCTS_DIR; }};\n")
+a(f"\t\t{AU_PROD} /* SoulSynthAU.appex */ = {{isa = PBXFileReference; explicitFileType = \"wrapper.app-extension\"; includeInIndex = 0; path = SoulSynthAU.appex; sourceTree = BUILT_PRODUCTS_DIR; }};\n")
+for (g, f), i in fr.items():
+    a(f"\t\t{i} /* {f} */ = {{isa = PBXFileReference; lastKnownFileType = {FTYPE[os.path.splitext(f)[1]]}; path = \"{f}\"; sourceTree = \"<group>\"; }};\n")
+a("/* End PBXFileReference section */\n\n")
+
+a("/* Begin PBXFrameworksBuildPhase section */\n")
+for k in ["app.fw", "au.fw"]:
+    a(f"\t\t{ph[k]} /* Frameworks */ = {{\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n")
+a("/* End PBXFrameworksBuildPhase section */\n\n")
+
+a("/* Begin PBXGroup section */\n")
+def group(i, name, children, path=None):
+    s = f"\t\t{i} /* {name} */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n"
+    for c, cn in children: s += f"\t\t\t\t{c} /* {cn} */,\n"
+    s += "\t\t\t);\n"
+    if path: s += f"\t\t\tpath = \"{path}\";\n"
+    elif name != "main": s += f"\t\t\tname = {name};\n"
+    s += "\t\t\tsourceTree = \"<group>\";\n\t\t};\n"
+    a(s)
+GID = {g: gid("group/" + g) for g in groups}
+group(MG, "main", [(GID[g], g) for g in groups] + [(PG, "Products")])
+for g, fs in groups.items(): group(GID[g], g, [(fr[(g, f)], f) for f in fs], gpath[g])
+group(PG, "Products", [(APP_PROD, "SoulSynth.app"), (AU_PROD, "SoulSynthAU.appex")])
+a("/* End PBXGroup section */\n\n")
+
+a("/* Begin PBXNativeTarget section */\n")
+def target(i, name, cl, phases, deps, prod, prodname, ptype):
+    s = f"\t\t{i} /* {name} */ = {{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = {cl} /* Build configuration list for PBXNativeTarget \"{name}\" */;\n\t\t\tbuildPhases = (\n"
+    for p, pn in phases: s += f"\t\t\t\t{p} /* {pn} */,\n"
+    s += "\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n"
+    for d in deps: s += f"\t\t\t\t{d} /* PBXTargetDependency */,\n"
+    s += f"\t\t\t);\n\t\t\tname = {name};\n\t\t\tproductName = {name};\n\t\t\tproductReference = {prod} /* {prodname} */;\n\t\t\tproductType = \"{ptype}\";\n\t\t}};\n"
+    a(s)
+target(APP_T, "SoulSynth", CL["app"], [(ph["app.src"], "Sources"), (ph["app.fw"], "Frameworks"), (ph["app.res"], "Resources"), (EMBED_PHASE, "Embed Foundation Extensions")],
+       [DEP], APP_PROD, "SoulSynth.app", "com.apple.product-type.application")
+target(AU_T, "SoulSynthAU", CL["au"], [(ph["au.src"], "Sources"), (ph["au.fw"], "Frameworks"), (ph["au.res"], "Resources")],
+       [], AU_PROD, "SoulSynthAU.appex", "com.apple.product-type.app-extension")
+a("/* End PBXNativeTarget section */\n\n")
+
+a("/* Begin PBXProject section */\n")
+a(f"""\t\t{P} /* Project object */ = {{
+\t\t\tisa = PBXProject;
+\t\t\tattributes = {{
+\t\t\t\tBuildIndependentTargetsInParallel = 1;
+\t\t\t\tLastSwiftUpdateCheck = 1500;
+\t\t\t\tLastUpgradeCheck = 1500;
+\t\t\t\tTargetAttributes = {{
+\t\t\t\t\t{APP_T} = {{
+\t\t\t\t\t\tCreatedOnToolsVersion = 15.0;
+\t\t\t\t\t}};
+\t\t\t\t\t{AU_T} = {{
+\t\t\t\t\t\tCreatedOnToolsVersion = 15.0;
+\t\t\t\t\t}};
+\t\t\t\t}};
+\t\t\t}};
+\t\t\tbuildConfigurationList = {CL['proj']} /* Build configuration list for PBXProject "SoulSynth" */;
+\t\t\tcompatibilityVersion = "Xcode 14.0";
+\t\t\tdevelopmentRegion = en;
+\t\t\thasScannedForEncodings = 0;
+\t\t\tknownRegions = (
+\t\t\t\ten,
+\t\t\t\tBase,
+\t\t\t);
+\t\t\tmainGroup = {MG};
+\t\t\tproductRefGroup = {PG} /* Products */;
+\t\t\tprojectDirPath = "";
+\t\t\tprojectRoot = "";
+\t\t\ttargets = (
+\t\t\t\t{APP_T} /* SoulSynth */,
+\t\t\t\t{AU_T} /* SoulSynthAU */,
+\t\t\t);
+\t\t}};
+""")
+a("/* End PBXProject section */\n\n")
+
+a("/* Begin PBXResourcesBuildPhase section */\n")
+for k in ["app.res", "au.res"]:
+    a(f"\t\t{ph[k]} /* Resources */ = {{\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};\n")
+a("/* End PBXResourcesBuildPhase section */\n\n")
+
+a("/* Begin PBXSourcesBuildPhase section */\n")
+for k, t, srcs in (("app.src", "app", app_sources), ("au.src", "au", au_sources)):
+    s = f"\t\t{ph[k]} /* Sources */ = {{\n\t\t\tisa = PBXSourcesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n"
+    for g, f in srcs: s += f"\t\t\t\t{bf[(t, g, f)]} /* {f} in Sources */,\n"
+    s += "\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t};\n"
+    a(s)
+a("/* End PBXSourcesBuildPhase section */\n\n")
+
+a("/* Begin PBXTargetDependency section */\n")
+a(f"\t\t{DEP} /* PBXTargetDependency */ = {{\n\t\t\tisa = PBXTargetDependency;\n\t\t\ttarget = {AU_T} /* SoulSynthAU */;\n\t\t\ttargetProxy = {PROXY} /* PBXContainerItemProxy */;\n\t\t}};\n")
+a("/* End PBXTargetDependency section */\n\n")
+
+a("/* Begin XCBuildConfiguration section */\n")
+def cfg(i, name, settings):
+    s = f"\t\t{i} /* {name} */ = {{\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {{\n"
+    for k in sorted(settings): s += f"\t\t\t\t{k} = {settings[k]};\n"
+    s += f"\t\t\t}};\n\t\t\tname = {name};\n\t\t}};\n"
+    a(s)
+def plist_list(*items):
+    return "(\n" + "".join(f"\t\t\t\t\t\"{x}\",\n" for x in items) + "\t\t\t\t)"
+common = {
+    "ALWAYS_SEARCH_USER_PATHS": "NO", "CLANG_ANALYZER_NONNULL": "YES", "CLANG_CXX_LANGUAGE_STANDARD": '"c++17"',
+    "CLANG_ENABLE_MODULES": "YES", "CLANG_ENABLE_OBJC_ARC": "YES", "COPY_PHASE_STRIP": "NO",
+    "ENABLE_STRICT_OBJC_MSGSEND": "YES", "GCC_C_LANGUAGE_STANDARD": "gnu17",
+    "IPHONEOS_DEPLOYMENT_TARGET": "16.0", "SDKROOT": "iphoneos", "SWIFT_VERSION": "5.0",
+}
+cfg(CF["proj.d"], "Debug", {**common, "DEBUG_INFORMATION_FORMAT": "dwarf", "ENABLE_TESTABILITY": "YES", "ONLY_ACTIVE_ARCH": "YES",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG", "SWIFT_OPTIMIZATION_LEVEL": '"-Onone"',
+    "GCC_PREPROCESSOR_DEFINITIONS": plist_list("DEBUG=1", "$(inherited)")})
+cfg(CF["proj.r"], "Release", {**common, "DEBUG_INFORMATION_FORMAT": '"dwarf-with-dsym"', "ENABLE_NS_ASSERTIONS": "NO",
+    "VALIDATE_PRODUCT": "YES", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_OPTIMIZATION_LEVEL": '"-O"'})
+shared_target = {
+    "CODE_SIGN_STYLE": "Automatic", "CURRENT_PROJECT_VERSION": "1", "DEVELOPMENT_TEAM": '""',
+    "GENERATE_INFOPLIST_FILE": "YES", "MARKETING_VERSION": "1.0", "PRODUCT_NAME": '"$(TARGET_NAME)"',
+    "SWIFT_EMIT_LOC_STRINGS": "YES", "SWIFT_OBJC_BRIDGING_HEADER": '"Shared/Synth-Bridging-Header.h"',
+    "HEADER_SEARCH_PATHS": '"$(SRCROOT)/../Engine"', "TARGETED_DEVICE_FAMILY": '"1,2"',
+    # The DSP must be optimised even in Debug or 4 layers of pads can glitch.
+    "GCC_OPTIMIZATION_LEVEL": "3",
+    "INFOPLIST_KEY_CFBundleDisplayName": '"Soul Synth"',
+}
+app = {**shared_target,
+    "INFOPLIST_FILE": "SynthApp/Info.plist", "CODE_SIGN_ENTITLEMENTS": "SynthApp/SoulSynth.entitlements",
+    "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SoulSynth",
+    "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+    "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
+    "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+    "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": '"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"',
+    "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": '"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"',
+    "INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription": '"Bluetooth is used to connect wireless MIDI keyboards and controllers."',
+    "LD_RUNPATH_SEARCH_PATHS": plist_list("$(inherited)", "@executable_path/Frameworks"),
+}
+au = {**shared_target,
+    "INFOPLIST_FILE": "SoulSynthAU/Info.plist", "CODE_SIGN_ENTITLEMENTS": "SoulSynthAU/SoulSynthAU.entitlements",
+    "PRODUCT_BUNDLE_IDENTIFIER": "com.example.SoulSynth.AU", "SKIP_INSTALL": "YES",
+    "APPLICATION_EXTENSION_API_ONLY": "YES",
+    "LD_RUNPATH_SEARCH_PATHS": plist_list("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"),
+}
+cfg(CF["app.d"], "Debug", app); cfg(CF["app.r"], "Release", app)
+cfg(CF["au.d"], "Debug", au); cfg(CF["au.r"], "Release", au)
+a("/* End XCBuildConfiguration section */\n\n")
+
+a("/* Begin XCConfigurationList section */\n")
+for k, name, d, r in (("proj", 'PBXProject "SoulSynth"', "proj.d", "proj.r"), ("app", 'PBXNativeTarget "SoulSynth"', "app.d", "app.r"),
+                      ("au", 'PBXNativeTarget "SoulSynthAU"', "au.d", "au.r")):
+    a(f"\t\t{CL[k]} /* Build configuration list for {name} */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{CF[d]} /* Debug */,\n\t\t\t\t{CF[r]} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};\n")
+a("/* End XCConfigurationList section */\n\t};\n\trootObject = " + P + " /* Project object */;\n}\n")
+
+# sanity: every referenced file exists
+for g, fs in groups.items():
+    for f in fs:
+        assert os.path.exists(os.path.join(gpath[g], f)), f"missing {gpath[g]}/{f}"
+os.makedirs("SoulSynth.xcodeproj", exist_ok=True)
+open("SoulSynth.xcodeproj/project.pbxproj", "w").write("".join(L))
+print("wrote SoulSynth.xcodeproj/project.pbxproj")

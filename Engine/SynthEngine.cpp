@@ -2,7 +2,10 @@
 #include "SynthEngine.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <new>
+#include <thread>
 
 #include "DSP.h"
 #include "Effects.h"
@@ -10,6 +13,8 @@
 #include "Voice.h"
 
 namespace syn {
+
+const Preset* soundPreset(const SynthSound* s);  // SoundFile.cpp
 
 const SineTable& sineTable() {
     static const SineTable table;
@@ -96,6 +101,58 @@ public:
             case SYNTH_LAYER_REVERB: reverbSend = clampf(v, 0.0f, 1.0f); break;
             default: break;
         }
+    }
+
+    // ---- sound hand-off from the UI thread (lock-free, one pending sound per layer)
+    struct SoundSlot {
+        Preset preset;
+        char name[64] = {0}, category[32] = {0};
+        bool keepVoices = false;
+        std::atomic<int> state{0};  // 0 = free, 1 = written by UI, waiting for audio
+    } slot;
+
+    // UI thread. Returns false if the audio thread hasn't picked up the previous one yet.
+    bool offerSound(const Preset& p, const char* name, const char* cat, bool keep) {
+        if (slot.state.load(std::memory_order_acquire) != 0) return false;
+        slot.preset = p;
+        std::snprintf(slot.name, sizeof slot.name, "%s", name ? name : "");
+        std::snprintf(slot.category, sizeof slot.category, "%s", cat ? cat : "");
+        slot.keepVoices = keep;
+        slot.state.store(1, std::memory_order_release);
+        return true;
+    }
+
+    // Audio thread, start of each render.
+    void collectSound() {
+        if (slot.state.load(std::memory_order_acquire) != 1) return;
+        std::memcpy(nameBuf, slot.name, sizeof nameBuf);
+        std::memcpy(catBuf, slot.category, sizeof catBuf);
+        if (slot.keepVoices) {
+            ChorusMode oldMode = preset.chorus;
+            preset = slot.preset;  // voices point at `preset`: they pick the change up live
+            if (preset.chorus != oldMode) { modfx.reset(); leslie.reset(); }
+        } else {
+            allSoundOff();
+            preset = slot.preset;
+            modfx.reset(); leslie.reset(); decim.reset(); dc.reset();
+        }
+        preset.name = nameBuf; preset.category = catBuf;
+        modfx.mode = preset.chorus;
+        modfx.mix = preset.chorusMix;
+        reverbSend = preset.reverbSend;
+        slot.state.store(0, std::memory_order_release);
+    }
+
+    // Non-realtime: re-initialise for a new sample rate, keeping sound and settings.
+    void setSampleRate(float hostRate, int index) {
+        hostFs = hostRate;
+        fs = hostRate * 2.0f;
+        for (int v = 0; v < kMaxVoices; ++v) voices[v].init(fs, 0x1234567u * (uint32_t)(v + 1) + 0x9E37u * (uint32_t)(index + 1));
+        modfx.init(hostFs); leslie.init(hostFs);
+        dc.setCutoff(6.0f, fs);
+        decim.reset(); dc.reset();
+        for (int i = 0; i < 128; ++i) noteMap[i] = -1;
+        stackSize = 0; sustain = false; tailSamples = 0;
     }
 
     bool accepts(int ch) const { return enabled && (channel == 0 || channel == ch + 1); }
@@ -221,6 +278,7 @@ private:
     Leslie leslie;
     float satPrev = 0.0f;
     int tailSamples = 0;
+    char nameBuf[64] = {0}, catBuf[32] = {0};
 
     int noteMap[128];
     bool sustain = false;
@@ -280,6 +338,7 @@ struct SynthEngine {
     Reverb reverb;
     SpscQueue<1024> midiQ;
     SpscQueue<512> uiQ;
+    std::atomic_flag uiLock = ATOMIC_FLAG_INIT;
     float master = 0.7f;
     float limGain = 1.0f;
     std::atomic<float> peak{0.0f};
@@ -325,6 +384,7 @@ struct SynthEngine {
     }
 
     void render(float* outL, float* outR, int frames) {
+        for (auto& p : parts) p.collectSound();
         Command c;
         while (uiQ.pop(c)) apply(c);
         while (midiQ.pop(c)) apply(c);
@@ -376,7 +436,14 @@ void synth_render(SynthEngine* e, float* l, float* r, int32_t frames) {
     e->render(l, r, frames);
 }
 
-static inline void pushUI(SynthEngine* e, Command c) { if (e) e->uiQ.push(c); }
+static inline void pushUI(SynthEngine* e, Command c) {
+    if (!e) return;
+    // Several non-audio threads may send commands (UI, plug-in host): serialise the
+    // producers. The audio thread (consumer) never touches this lock.
+    while (e->uiLock.test_and_set(std::memory_order_acquire)) {}
+    e->uiQ.push(c);
+    e->uiLock.clear(std::memory_order_release);
+}
 
 void synth_midi(SynthEngine* e, uint8_t status, uint8_t d1, uint8_t d2) {
     if (!e) return;
@@ -396,6 +463,26 @@ void synth_set_layer_param(SynthEngine* e, int32_t layer, int32_t param, float v
     pushUI(e, {Command::LayerParam, (uint8_t)layer, 0, 0, param, v});
 }
 void synth_set_master_volume(SynthEngine* e, float v) { pushUI(e, {Command::MasterVol, 0, 0, 0, 0, v}); }
+
+void synth_layer_set_sound(SynthEngine* e, int32_t layer, const SynthSound* sound, int32_t keepVoices) {
+    const Preset* p = soundPreset(sound);
+    if (!e || !p || layer < 0 || layer >= SYNTH_NUM_LAYERS) return;
+    // If the audio thread hasn't collected the previous sound yet (e.g. a slider moving
+    // fast), wait briefly; if audio isn't running at all, give up after ~50 ms.
+    for (int tries = 0; tries < 50; ++tries) {
+        if (e->parts[layer].offerSound(*p, synth_sound_name(sound), synth_sound_category(sound), keepVoices != 0)) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
+void synth_set_sample_rate(SynthEngine* e, double sampleRate) {
+    if (!e || sampleRate < 8000.0 || (float)sampleRate == e->fs) return;
+    e->fs = (float)sampleRate;
+    for (int i = 0; i < SYNTH_NUM_LAYERS; ++i) e->parts[i].setSampleRate(e->fs, i);
+    e->reverb.clear();
+    e->reverb.init(e->fs);
+    e->limGain = 1.0f;
+}
 
 int32_t synth_preset_count(void) { return presetCount(); }
 const char* synth_preset_name(int32_t i) { return (i >= 0 && i < presetCount()) ? presetAt(i).name : ""; }

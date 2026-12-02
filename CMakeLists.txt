@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra -Wno-unused-parameter)
 
-add_library(synthengine STATIC Engine/SynthEngine.cpp Engine/Presets.cpp)
+add_library(synthengine STATIC Engine/SynthEngine.cpp Engine/Presets.cpp Engine/SoundFile.cpp)
 target_include_directories(synthengine PUBLIC Engine)
 
 add_executable(render tools/render.cpp)

@@ -9,7 +9,15 @@ struct BluetoothMIDIView: View {
 
     var body: some View {
         NavigationStack {
-            BTMIDIController()
+            Group {
+                if ProcessInfo.processInfo.isiOSAppOnMac {
+                    // The iOS Bluetooth pairing panel isn't available when running on a Mac.
+                    Text("On a Mac, pair Bluetooth MIDI keyboards in Audio MIDI Setup (Window ▸ Show MIDI Studio ▸ Configure Bluetooth). They then appear here automatically.")
+                        .padding()
+                } else {
+                    BTMIDIController()
+                }
+            }
                 .navigationTitle("Bluetooth MIDI")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

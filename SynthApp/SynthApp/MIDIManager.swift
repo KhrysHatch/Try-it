@@ -8,6 +8,8 @@ final class MIDIManager: ObservableObject {
     @Published private(set) var deviceNames: [String] = []
     /// Last note-on number seen (for "learn split point"). Updated on the main thread.
     @Published private(set) var lastNote: Int = -1
+    /// Called on the main thread for every note-on (used for "learn split point").
+    var onNote: (@MainActor (Int) -> Void)?
 
     private var client = MIDIClientRef()
     private var inputPort = MIDIPortRef()
@@ -27,7 +29,7 @@ final class MIDIManager: ObservableObject {
         let synthPtr = synth
         MIDIInputPortCreateWithProtocol(client, "SoulSynth Input" as CFString, ._1_0, &inputPort) { [weak self] eventList, _ in
             MIDIManager.dispatch(eventList, to: synthPtr) { note in
-                DispatchQueue.main.async { self?.lastNote = note }
+                Task { @MainActor in self?.lastNote = note; self?.onNote?(note) }
             }
         }
         connectAllSources()

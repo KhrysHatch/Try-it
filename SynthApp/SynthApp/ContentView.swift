@@ -7,24 +7,14 @@ struct ContentView: View {
     @State private var showBluetooth = false
     @State private var voices = 0
     @State private var peak: Float = 0
-    @State private var editingLayer: Int?
+    @State private var showLibrary = false
 
     private let meterTimer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                let columns = sizeClass == .regular
-                    ? [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-                    : [GridItem(.flexible())]
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(model.layers.indices, id: \.self) { i in
-                        LayerCard(index: i, onEdit: { editingLayer = i })
-                    }
-                }
-                .padding(12)
-            }
+            LayersPanel(columns: sizeClass == .regular ? 2 : 1)
             PerformanceBar()
             KeyboardView(lowestNote: model.keyboardOctave * 12 + 12,
                          octaves: sizeClass == .regular ? 3 : 2,
@@ -41,11 +31,8 @@ struct ContentView: View {
             peak = model.outputPeak
         }
         .sheet(isPresented: $showBluetooth) { BluetoothMIDIView() }
-        .sheet(item: Binding(get: { editingLayer.map { LayerIndex(id: $0) } },
-                             set: { editingLayer = $0?.id })) { item in
-            LayerDetailView(index: item.id)
-                .environmentObject(model)
-                .environmentObject(midi)
+        .sheet(isPresented: $showLibrary) {
+            LibraryView().environmentObject(model).environmentObject(model.library)
         }
     }
 
@@ -72,6 +59,15 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .accessibilityLabel("Layer combos")
+            Button { showLibrary = true } label: {
+                if sizeClass == .regular {
+                    Label("My Sounds", systemImage: "folder")
+                } else {
+                    Image(systemName: "folder")
+                }
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("My Sounds")
             Button { showBluetooth = true } label: {
                 Image(systemName: "dot.radiowaves.left.and.right")
             }
@@ -88,7 +84,6 @@ struct ContentView: View {
     }
 }
 
-private struct LayerIndex: Identifiable { let id: Int }
 
 struct Meter: View {
     let level: Float

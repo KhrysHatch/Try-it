@@ -1,10 +1,53 @@
 import SwiftUI
 
+/// The grid of four layer cards plus their sheets (layer settings, sound editor).
+/// Used by both the app and the Audio Unit plug-in.
+struct LayersPanel: View {
+    @EnvironmentObject var model: SynthModel
+    var columns = 2
+    @State private var settingsLayer: LayerIndex?
+    @State private var editing: EditSession?
+
+    var body: some View {
+        ScrollView {
+            let grid = Array(repeating: GridItem(.flexible(), spacing: 12), count: max(columns, 1))
+            LazyVGrid(columns: grid, spacing: 12) {
+                ForEach(model.layers.indices, id: \.self) { i in
+                    LayerCard(index: i,
+                              onEdit: { settingsLayer = LayerIndex(id: i) },
+                              onEditSound: {
+                                  // Capture the document and the pre-edit state once, when the editor opens.
+                                  editing = EditSession(id: i, doc: model.makeDoc(for: i), original: model.layers[i])
+                              })
+                }
+            }
+            .padding(12)
+        }
+        .sheet(item: $settingsLayer) { item in
+            LayerDetailView(index: item.id).environmentObject(model)
+        }
+        .sheet(item: $editing) { session in
+            SoundEditorView(layer: session.id, doc: session.doc, original: session.original)
+                .environmentObject(model)
+                .environmentObject(model.library)
+        }
+    }
+}
+
+struct LayerIndex: Identifiable { let id: Int }
+
+struct EditSession: Identifiable {
+    let id: Int
+    let doc: SoundDoc
+    let original: LayerState
+}
+
 /// Compact card for one layer: on/off, sound picker, volume, and the four macros.
 struct LayerCard: View {
     @EnvironmentObject var model: SynthModel
     let index: Int
     let onEdit: () -> Void
+    let onEditSound: () -> Void
 
     private var color: Color { Theme.layerColors[index % Theme.layerColors.count] }
 
@@ -18,6 +61,9 @@ struct LayerCard: View {
                 .toggleStyle(.switch).tint(color).fixedSize()
                 Spacer()
                 Text(rangeText).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Button(action: onEditSound) { Image(systemName: "waveform.path") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Edit layer \(index + 1) sound")
                 Button(action: onEdit) { Image(systemName: "slider.horizontal.3") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Layer \(index + 1) settings")
@@ -51,18 +97,26 @@ struct LayerCard: View {
 
 struct PresetMenu: View {
     @EnvironmentObject var model: SynthModel
+    @EnvironmentObject var library: SoundLibrary   // observed so the menu updates after saves/imports
     let index: Int
     let color: Color
 
     var body: some View {
         Menu {
+            if !library.sounds.isEmpty {
+                Section("My Sounds") {
+                    ForEach(library.sounds) { s in
+                        Button { model.choose(saved: s, for: index) } label: { Text(s.name) }
+                    }
+                }
+            }
             ForEach(model.categories, id: \.self) { cat in
                 Section(cat) {
                     ForEach(model.presets(in: cat)) { p in
                         Button {
                             model.choose(preset: p, for: index)
                         } label: {
-                            if p.name == model.layers[index].presetName {
+                            if p.name == model.layers[index].presetName && model.layers[index].customSound == nil {
                                 Label(p.name, systemImage: "checkmark")
                             } else {
                                 Text(p.name)
@@ -74,8 +128,8 @@ struct PresetMenu: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(currentCategory.uppercased()).font(.caption2).foregroundStyle(.secondary)
-                    Text(model.layers[index].presetName).font(.headline).foregroundStyle(.primary)
+                    Text(model.category(of: model.layers[index]).uppercased()).font(.caption2).foregroundStyle(.secondary)
+                    Text(model.layers[index].presetName).font(.headline).foregroundStyle(.primary).lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down").foregroundStyle(color)
@@ -83,10 +137,6 @@ struct PresetMenu: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.35)))
         }
-    }
-
-    private var currentCategory: String {
-        model.presets.first(where: { $0.name == model.layers[index].presetName })?.category ?? ""
     }
 }
 
@@ -113,7 +163,6 @@ struct LabeledSlider: View {
 /// Full settings for a layer: split range (with learn), octave, transpose, pan, channel.
 struct LayerDetailView: View {
     @EnvironmentObject var model: SynthModel
-    @EnvironmentObject var midi: MIDIManager
     @Environment(\.dismiss) private var dismiss
     let index: Int
     @State private var learning: LearnTarget?
@@ -149,7 +198,7 @@ struct LayerDetailView: View {
                     .buttonStyle(.bordered)
                     Button("Full keyboard") { model.layers[index].keyLow = 0; model.layers[index].keyHigh = 127 }
                 } header: { Text("Key range (split)") } footer: {
-                    Text("Tap Learn, then press a key on your MIDI keyboard.")
+                    Text(model.isPlugin ? "Use the steppers to set the split." : "Tap Learn, then press a key on your MIDI keyboard.")
                 }
                 Section("MIDI") {
                     Picker("Channel", selection: layer.channel) {
@@ -160,7 +209,7 @@ struct LayerDetailView: View {
             }
             .navigationTitle("Layer \(index + 1)")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onChange(of: midi.lastNote) { note in
+            .onChange(of: model.lastNote) { note in
                 guard let t = learning, note >= 0 else { return }
                 if t == .low { model.layers[index].keyLow = min(note, model.layers[index].keyHigh) }
                 else { model.layers[index].keyHigh = max(note, model.layers[index].keyLow) }
@@ -169,14 +218,17 @@ struct LayerDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func keyRow(title: String, value: Binding<Int>, target: LearnTarget) -> some View {
         HStack {
             Stepper("\(title): \(value.wrappedValue.noteName)", value: value, in: 0...127)
-            Button(learning == target ? "Press a key…" : "Learn") {
-                learning = learning == target ? nil : target
+            if !model.isPlugin {
+                Button(learning == target ? "Press a key…" : "Learn") {
+                    learning = learning == target ? nil : target
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(learning == target ? .orange : .accentColor)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(learning == target ? .orange : .accentColor)
         }
     }
 }

@@ -147,6 +147,13 @@ struct Reverb {
         hpA = 1.0f - std::exp(-kTwoPi * 180.0f / fs);
         setDecay(decay);
     }
+    void clear() {
+        for (auto& l : line) l.reset();
+        pre.reset();
+        for (auto& a : ap) a.reset();
+        for (auto& d : damp) d.reset();
+        hpZ = 0.0f; lfo = 0.0f;
+    }
     void setDecay(float rt60) {
         decay = rt60;
         for (int i = 0; i < kLines; ++i) g[i] = std::pow(10.0f, -3.0f * len[i] / (rt60 * fs));

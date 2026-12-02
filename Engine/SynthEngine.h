@@ -2,14 +2,16 @@
 //
 // Threading:
 //   * synth_render()                 — audio thread only.
-//   * synth_midi()                   — MIDI thread (one producer).
-//   * every other setter / note call — UI/main thread (one producer).
-// Commands are passed through lock-free single-producer queues, so nothing here
-// ever blocks the audio thread.
+//   * synth_midi()                   — the MIDI thread, or the audio thread itself (plug-in).
+//   * every other setter / note call — any non-audio thread (UI, plug-in host).
+// Commands reach the audio thread through queues the audio thread drains without
+// locking, so nothing here ever blocks audio.
 #ifndef SYNTH_ENGINE_H
 #define SYNTH_ENGINE_H
 
 #include <stdint.h>
+
+#include "SoundFile.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +57,14 @@ void synth_sustain(SynthEngine* engine, int32_t on);       // on-screen / comput
 void synth_set_layer_preset(SynthEngine* engine, int32_t layer, int32_t presetIndex);
 void synth_set_layer_param(SynthEngine* engine, int32_t layer, int32_t param, float value);
 void synth_set_master_volume(SynthEngine* engine, float value);  // 0..1
+
+// Load an edited / imported sound into a layer (UI thread). keepVoices = 1 updates the
+// sound live while notes keep playing (use while editing); 0 loads it fresh.
+void synth_layer_set_sound(SynthEngine* engine, int32_t layer, const SynthSound* sound, int32_t keepVoices);
+
+// Change the sample rate. Only call while audio is NOT rendering (e.g. in an Audio
+// Unit's allocateRenderResources). Layer settings and sounds are kept.
+void synth_set_sample_rate(SynthEngine* engine, double sampleRate);
 
 // Preset catalogue (static, safe from any thread).
 int32_t synth_preset_count(void);

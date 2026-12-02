@@ -201,6 +201,80 @@ int main() {
         synth_destroy(e);
     }
 
+    // ---- Sound files: every factory preset survives JSON round trip bit-for-bit (audio).
+    {
+        bool paramsOk = true, audioOk = true;
+        for (int i = 0; i < synth_preset_count(); ++i) {
+            SynthSound* a = synth_sound_create_factory(i);
+            char* json = synth_sound_to_json(a);
+            SynthSound* b = synth_sound_create_json(json);
+            if (!b) { paramsOk = false; std::printf("   %s: failed to parse\n", synth_preset_name(i)); synth_string_free(json); synth_sound_destroy(a); continue; }
+            for (int k = 0; k < synth_param_count(); ++k) {
+                float x = synth_sound_get(a, k), y = synth_sound_get(b, k);
+                if (std::fabs(x - y) > 1e-5f * std::fmax(1.0f, std::fabs(x))) {
+                    paramsOk = false;
+                    std::printf("   %s: %s %g != %g\n", synth_preset_name(i), synth_param_info(k).key, x, y);
+                }
+            }
+            // factory preset vs. the same sound loaded from its file: identical audio
+            SynthEngine* e1 = synth_create(48000.0); SynthEngine* e2 = synth_create(48000.0);
+            synth_set_layer_preset(e1, 0, i);
+            synth_layer_set_sound(e2, 0, b, 0);
+            for (SynthEngine* e : {e1, e2}) { synth_midi(e, 0x90, 48, 110); synth_midi(e, 0x90, 55, 90); }
+            auto x1 = renderEngine(e1, 9600), x2 = renderEngine(e2, 9600);
+            double diff = 0; for (size_t n = 0; n < x1.size(); ++n) diff = std::fmax(diff, std::fabs(x1[n] - x2[n]));
+            if (diff > 1e-4) { audioOk = false; std::printf("   %s: audio differs by %g\n", synth_preset_name(i), diff); }
+            synth_destroy(e1); synth_destroy(e2);
+            synth_string_free(json); synth_sound_destroy(a); synth_sound_destroy(b);
+        }
+        CHECK(paramsOk, "sound files: all %d presets round-trip every parameter", synth_preset_count());
+        CHECK(audioOk, "sound files: a preset loaded from its file sounds identical to the factory one");
+    }
+    {
+        CHECK(synth_sound_create_json("not json") == nullptr, "sound files: garbage is rejected");
+        CHECK(synth_sound_create_json("{\"format\":\"other\",\"params\":{}}") == nullptr, "sound files: wrong format is rejected");
+        SynthSound* s = synth_sound_create_json(
+            "{\"format\":\"soulsynth.sound\",\"version\":7,\"name\":\"Caf\\u00e9 \\\"Bass\\\"\",\"params\":"
+            "{\"filter.cutoff\":99999,\"osc1.wave\":\"pulse\",\"some.future.param\":3,\"voice.mode\":\"legato\"}}");
+        CHECK(s != nullptr, "sound files: newer version with unknown keys still loads");
+        if (s) {
+            CHECK(synth_sound_get(s, synth_param_index("filter.cutoff")) == 12000.0f, "sound files: out-of-range values are clamped");
+            CHECK(synth_sound_get(s, synth_param_index("osc1.wave")) == 3.0f, "sound files: enum names parsed");
+            CHECK(std::string(synth_sound_name(s)) == "Caf\xC3\xA9 \"Bass\"", "sound files: unicode + escaped name (%s)", synth_sound_name(s));
+            char* j = synth_sound_to_json(s); SynthSound* r = synth_sound_create_json(j);
+            CHECK(r && std::string(synth_sound_name(r)) == synth_sound_name(s), "sound files: name survives re-save");
+            synth_sound_destroy(r); synth_string_free(j); synth_sound_destroy(s);
+        }
+    }
+    // ---- Live editing: changing the cutoff while a note holds changes the sound, no restart.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        SynthSound* s = synth_sound_create_factory(findPreset("Model D Bass"));
+        synth_layer_set_sound(e, 0, s, 0);
+        synth_midi(e, 0x90, 36, 100);
+        renderEngine(e, 24000);
+        auto before = renderEngine(e, 4800);
+        synth_sound_set(s, synth_param_index("filter.cutoff"), 3000.0f);
+        synth_layer_set_sound(e, 0, s, 1);
+        auto after = renderEngine(e, 4800);
+        auto hf = [](const std::vector<float>& x) { double h = 0; for (size_t n = 1; n < x.size(); ++n) h += std::fabs(x[n] - x[n - 1]); return h; };
+        CHECK(synth_active_voices(e) == 1 && hf(after) > hf(before) * 1.3, "live edit: brighter while the note keeps sounding (voices=%d, x%.1f)", synth_active_voices(e), hf(after) / hf(before));
+        synth_sound_destroy(s); synth_destroy(e);
+    }
+    // ---- Sample-rate change keeps layer setup and tuning.
+    {
+        SynthEngine* e = synth_create(48000.0);
+        synth_set_layer_preset(e, 0, findPreset("808 Sub"));
+        renderEngine(e, 256);
+        synth_set_sample_rate(e, 44100.0);
+        synth_midi(e, 0x90, 45, 100);
+        std::vector<float> L(22050), R(22050);
+        for (int p = 0; p < 22050; p += 256) synth_render(e, &L[p], &R[p], std::min(256, 22050 - p));
+        float hz = zeroCrossFreq(L, 44100.0f, 11025, 22050);
+        CHECK(std::fabs(hz - 110.0f) < 2.0f, "sample-rate change: still in tune at 44.1 kHz (%.1f Hz)", hz);
+        synth_destroy(e);
+    }
+
     std::printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

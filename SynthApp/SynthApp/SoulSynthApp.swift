@@ -2,26 +2,46 @@ import SwiftUI
 
 @main
 struct SoulSynthApp: App {
-    @StateObject private var model = SynthModel()
+    @StateObject private var app = AppContainer()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(model)
-                .environmentObject(model.midi)
+                .environmentObject(app.model)
+                .environmentObject(app.model.library)
+                .environmentObject(app.midi)
                 .preferredColorScheme(.dark)
+                // A .soulsynth file opened from Files, AirDrop, Mail or Messages.
+                .onOpenURL { url in app.open(url) }
+                .alert(app.message ?? "", isPresented: Binding(get: { app.message != nil },
+                                                               set: { if !$0 { app.message = nil } })) {
+                    Button("OK", role: .cancel) {}
+                }
         }
     }
 }
 
-enum Theme {
-    static let background = Color(red: 0.07, green: 0.07, blue: 0.09)
-    static let panel = Color(red: 0.12, green: 0.12, blue: 0.15)
-    static let accent = Color(red: 1.0, green: 0.62, blue: 0.2)
-    static let layerColors: [Color] = [
-        Color(red: 1.0, green: 0.62, blue: 0.2),
-        Color(red: 0.35, green: 0.75, blue: 1.0),
-        Color(red: 0.7, green: 0.5, blue: 1.0),
-        Color(red: 0.4, green: 0.9, blue: 0.6),
-    ]
+/// Owns the stand-alone app's audio output and MIDI input.
+@MainActor
+final class AppContainer: ObservableObject {
+    let audio = AudioEngine()
+    let model: SynthModel
+    let midi: MIDIManager
+    @Published var message: String?
+
+    init() {
+        model = SynthModel(synth: audio.synth, store: UserDefaultsLayerStore())
+        midi = MIDIManager(synth: audio.synth)
+        midi.onNote = { [weak model] note in model?.lastNote = note }
+    }
+
+    func open(_ url: URL) {
+        do {
+            let sound = try model.library.importFile(at: url)
+            model.choose(saved: sound, for: 0)
+            message = "Added “\(sound.name)” to My Sounds and loaded it on Layer 1."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
 }
