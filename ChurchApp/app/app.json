@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Our Church",
+    "slug": "church-app",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.yourchurch.app"
+    },
+    "android": {
+      "package": "org.yourchurch.app"
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        { "color": "#1F3A5F" }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "extra": {
+      "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
+    }
+  }
+}

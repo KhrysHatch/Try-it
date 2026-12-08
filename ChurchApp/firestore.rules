@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'admin'; }
+    // Empty list = open to everyone; otherwise the member must be in one of the groups.
+    function inGroups(groups) { return groups.size() == 0 || isAdmin() || me().groups.hasAny(groups); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // New accounts start as plain members in no groups.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'member'
+        && request.resource.data.groups.size() == 0;
+      // Members may edit only these fields; role and groups go through admins / the updateMyGroups function.
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'pushTokens', 'remindersEnabled']));
+      allow delete: if isAdmin();
+    }
+
+    match /groups/{id}        { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /config/{id}        { allow read: if signedIn(); allow write: if isAdmin(); }
+    // Written only by Cloud Functions (which bypass these rules).
+    match /events/{id}        { allow read: if signedIn(); allow write: if false; }
+    match /videos/{id}        { allow read: if signedIn(); allow write: if false; }
+    match /announcements/{id} { allow read: if signedIn(); allow write: if false; }
+
+    match /notifications/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.createdBy == request.auth.uid);
+      // Admins schedule anything. Members may only set reminders for themselves.
+      allow create: if isAdmin() || (signedIn()
+        && request.resource.data.kind == 'reminder'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.audience.type == 'users'
+        && request.resource.data.audience.uids == [request.auth.uid]
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.repeat == 'none');
+      // Members may cancel their own reminders, nothing else.
+      allow update: if isAdmin() || (signedIn()
+        && resource.data.createdBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'cancelled');
+      allow delete: if isAdmin();
+    }
+
+    match /channels/{channelId} {
+      // Room names are listable by members; private rooms' messages are protected below.
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && inGroups(resource.data.groups)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessageAt', 'lastMessageText'])
+        && (resource.data.groups.size() == 0
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessageText'])));
+
+      function channel() { return get(/databases/$(database)/documents/channels/$(channelId)).data; }
+
+      match /messages/{messageId} {
+        allow read: if signedIn() && inGroups(channel().groups);
+        allow create: if signedIn() && inGroups(channel().groups)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow update: if false;
+      }
+    }
+  }
+}

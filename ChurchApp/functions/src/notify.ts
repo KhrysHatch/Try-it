@@ -1,0 +1,119 @@
+import { Expo, ExpoPushMessage } from 'expo-server-sdk';
+import { DocumentSnapshot, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
+import { db } from './config.js';
+import { nextOccurrence, Repeat } from './parse.js';
+
+const expo = new Expo();
+
+interface Audience {
+  type: 'all' | 'groups' | 'users';
+  groups?: string[];
+  uids?: string[];
+}
+
+/** Find every notification whose time has come and push it to phones. */
+export async function sendDueNotifications() {
+  const due = await db
+    .collection('notifications')
+    .where('status', '==', 'scheduled')
+    .where('sendAt', '<=', Timestamp.now())
+    .orderBy('sendAt')
+    .limit(100)
+    .get();
+
+  for (const doc of due.docs) {
+    // Claim it first so two overlapping runs never send the same thing twice.
+    const claimed = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (fresh.get('status') !== 'scheduled') return false;
+      tx.update(doc.ref, { status: 'sending' });
+      return true;
+    });
+    if (!claimed) continue;
+
+    try {
+      const count = await deliver(doc);
+      await doc.ref.update({ status: 'sent', sentAt: FieldValue.serverTimestamp(), recipientCount: count });
+      await afterSend(doc);
+    } catch (err) {
+      logger.error('Send failed', { id: doc.id, err });
+      await doc.ref.update({ status: 'failed', error: String(err) });
+    }
+  }
+}
+
+async function deliver(doc: DocumentSnapshot): Promise<number> {
+  const n = doc.data()!;
+  const audience = n.audience as Audience;
+  // A member who switched reminders off still gets announcements and
+  // reminders they set for themselves.
+  const respectMute = n.kind === 'reminder' && audience.type !== 'users';
+  const recipients = await resolveRecipients(audience);
+
+  const tokenOwner = new Map<string, string>();
+  for (const u of recipients) {
+    if (respectMute && u.get('remindersEnabled') === false) continue;
+    for (const t of (u.get('pushTokens') as string[] | undefined) ?? []) {
+      if (Expo.isExpoPushToken(t)) tokenOwner.set(t, u.id);
+    }
+  }
+
+  const messages: ExpoPushMessage[] = [...tokenOwner.keys()].map((to) => ({
+    to,
+    title: n.title,
+    body: n.body,
+    sound: 'default',
+    priority: 'high',
+    channelId: 'default',
+    data: { notificationId: doc.id, ...(n.eventId ? { eventId: n.eventId } : {}) },
+  }));
+
+  for (const chunk of expo.chunkPushNotifications(messages)) {
+    const tickets = await expo.sendPushNotificationsAsync(chunk);
+    tickets.forEach((t, i) => {
+      if (t.status === 'error' && t.details?.error === 'DeviceNotRegistered') {
+        // App was deleted from that phone: forget the token.
+        const token = chunk[i].to as string;
+        const uid = tokenOwner.get(token);
+        if (uid) db.doc(`users/${uid}`).update({ pushTokens: FieldValue.arrayRemove(token) }).catch(() => {});
+      }
+    });
+  }
+  return messages.length;
+}
+
+async function resolveRecipients(a: Audience): Promise<DocumentSnapshot[]> {
+  const users = db.collection('users');
+  if (a.type === 'all') return (await users.get()).docs;
+  if (a.type === 'users') {
+    const refs = (a.uids ?? []).map((u) => users.doc(u));
+    return refs.length ? (await db.getAll(...refs)).filter((d) => d.exists) : [];
+  }
+  // Groups: array-contains-any takes at most 30 values per query.
+  const groups = a.groups ?? [];
+  const byId = new Map<string, DocumentSnapshot>();
+  for (let i = 0; i < groups.length; i += 30) {
+    const snap = await users.where('groups', 'array-contains-any', groups.slice(i, i + 30)).get();
+    snap.docs.forEach((d) => byId.set(d.id, d));
+  }
+  return [...byId.values()];
+}
+
+async function afterSend(doc: DocumentSnapshot) {
+  const n = doc.data()!;
+  if (n.kind === 'announcement') {
+    // Keep a copy for the Home screen feed.
+    await db.collection('announcements').doc(doc.id).set({
+      title: n.title,
+      body: n.body,
+      audience: n.audience,
+      sentAt: FieldValue.serverTimestamp(),
+    });
+  }
+  const next = nextOccurrence((n.sendAt as Timestamp).toDate(), (n.repeat ?? 'none') as Repeat);
+  if (next) {
+    const { sentAt, recipientCount, status, ...rest } = n;
+    await db.collection('notifications').add({ ...rest, status: 'scheduled', sendAt: Timestamp.fromDate(next) });
+  }
+}
