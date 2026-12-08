@@ -14,6 +14,7 @@ import { navigationRef, RootStackParamList } from './src/navigation';
 import { Loading } from './src/components/ui';
 
 import LoginScreen from './src/screens/LoginScreen';
+import NameScreen from './src/screens/NameScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import EventDetailScreen from './src/screens/EventDetailScreen';
@@ -65,7 +66,7 @@ function Tabs() {
 }
 
 function Root() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, profile, isAdmin, isLeader, loading } = useAuth();
   const headerSize = useFontSize('heading');
 
   // Register this phone for push once signed in.
@@ -89,6 +90,7 @@ function Root() {
 
   if (loading) return <Loading />;
   if (!user) return <LoginScreen />;
+  if (profile && !profile.displayName) return <NameScreen />;
 
   return (
     <Stack.Navigator
@@ -102,14 +104,19 @@ function Root() {
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
       <Stack.Screen name="Channel" component={ChannelScreen} options={({ route }) => ({ title: route.params.name })} />
+      {(isAdmin || isLeader) && (
+        // Leaders get these screens too, but each one only offers what firestore.rules allows them.
+        <Stack.Group>
+          <Stack.Screen name="Announce" component={AnnounceScreen} options={{ title: 'Announcement' }} />
+          <Stack.Screen name="Scheduled" component={ScheduledScreen} options={{ title: 'Notifications' }} />
+          <Stack.Screen name="Members" component={MembersScreen} options={{ title: 'Members' }} />
+          <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
+        </Stack.Group>
+      )}
       {isAdmin && (
         <Stack.Group>
           <Stack.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: 'Calendar & Reminders' }} />
-          <Stack.Screen name="Announce" component={AnnounceScreen} options={{ title: 'Announcement' }} />
-          <Stack.Screen name="Scheduled" component={ScheduledScreen} options={{ title: 'Notifications' }} />
-          <Stack.Screen name="Groups" component={GroupsScreen} options={{ title: 'Groups & Members' }} />
-          <Stack.Screen name="Members" component={MembersScreen} options={{ title: 'Members' }} />
-          <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
+          <Stack.Screen name="Groups" component={GroupsScreen} options={{ title: 'Groups' }} />
           <Stack.Screen name="NewChannel" component={NewChannelScreen} options={{ title: 'New Chat Room' }} />
         </Stack.Group>
       )}

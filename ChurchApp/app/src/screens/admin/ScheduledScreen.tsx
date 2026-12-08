@@ -5,18 +5,22 @@ import { db } from '../../firebase';
 import { colors } from '../../theme';
 import { AppText, BigButton, Card, Choice, EmptyState, Screen } from '../../components/ui';
 import { useCollection, useGroups } from '../../services/data';
+import { useAuth } from '../../services/auth';
 import { formatDateTime } from '../../services/format';
 import type { ScheduledNotification } from '../../types';
 
 export default function ScheduledScreen() {
   const [tab, setTab] = useState<'scheduled' | 'sent'>('scheduled');
+  const { user, isAdmin } = useAuth();
   const { items: groups } = useGroups();
+  // Admins see everything; leaders see what they created.
+  const mineOnly = isAdmin ? [] : [where('createdBy', '==', user?.uid ?? '')];
   const { items } = useCollection<ScheduledNotification>(
     'notifications',
     tab === 'scheduled'
-      ? [where('status', '==', 'scheduled'), orderBy('sendAt')]
-      : [where('status', '==', 'sent'), orderBy('sendAt', 'desc')],
-    [tab],
+      ? [...mineOnly, where('status', '==', 'scheduled'), orderBy('sendAt')]
+      : [...mineOnly, where('status', '==', 'sent'), orderBy('sendAt', 'desc')],
+    [tab, isAdmin],
   );
   // Personal reminders are private to each member; hide them here.
   const list = items.filter((n) => n.audience.type !== 'users').slice(0, 100);

@@ -57,8 +57,8 @@ export function useUpcomingEvents(max = 200) {
 
 export const useGroups = () => useCollection<Group>('groups', [orderBy('name')]);
 
-export const useChannels = () =>
-  useCollection<Channel>('channels', [orderBy('name')]);
+export const useChannels = (enabled = true) =>
+  useCollection<Channel>(enabled ? 'channels' : null, [orderBy('name')], [enabled]);
 
 export const useMessages = (channelId: string) =>
   useCollection<Message>(`channels/${channelId}/messages`, [orderBy('createdAt', 'desc'), limit(150)], [channelId]);

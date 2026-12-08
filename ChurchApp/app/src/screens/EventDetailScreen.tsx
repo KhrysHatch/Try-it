@@ -15,7 +15,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EventDetail'>;
 
 export default function EventDetailScreen({ route }: Props) {
   const { eventId } = route.params;
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, ledGroups } = useAuth();
   const data = useDoc<Omit<ChurchEvent, 'id'>>(`events/${eventId}`);
   const { items: groups } = useGroups();
 
@@ -31,7 +31,11 @@ export default function EventDetailScreen({ route }: Props) {
     [where('eventId', '==', eventId), orderBy('sendAt')],
     [eventId, isAdmin],
   );
-  const groupReminders = allReminders.filter((n) => n.audience.type !== 'users' && n.status === 'scheduled');
+  const personal = mine.filter((n) => n.audience.type === 'users');
+  // Admins see every group reminder; a leader sees the ones they created.
+  const groupReminders = (isAdmin ? allReminders : mine).filter(
+    (n) => n.audience.type !== 'users' && n.status === 'scheduled',
+  );
 
   const [minutes, setMinutes] = useState(60);
   const [adminMinutes, setAdminMinutes] = useState(1440);
@@ -90,6 +94,9 @@ export default function EventDetailScreen({ route }: Props) {
   }
 
   const upcoming = start > Date.now();
+  // Leaders may remind everyone invited when the event is only for groups they lead (mirrors firestore.rules).
+  const canRemindEveryone =
+    isAdmin || (event.groups.length > 0 && event.groups.every((g) => ledGroups.includes(g)));
 
   return (
     <Screen>
@@ -117,7 +124,7 @@ export default function EventDetailScreen({ route }: Props) {
       {upcoming && (
         <>
           <SectionTitle>Remind me</SectionTitle>
-          {mine.map((n) => (
+          {personal.map((n) => (
             <Card key={n.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
               <AppText style={{ flex: 1 }}>🔔 {humanizeMinutes(n.minutesBefore ?? 0)} before</AppText>
               <BigButton variant="secondary" label="Remove" onPress={() => remove(n)} style={{ marginVertical: 0 }} />
@@ -128,11 +135,11 @@ export default function EventDetailScreen({ route }: Props) {
         </>
       )}
 
-      {isAdmin && upcoming && (
+      {canRemindEveryone && upcoming && (
         <View style={{ marginTop: 12 }}>
           <SectionTitle>Reminders for everyone invited</SectionTitle>
           <AppText variant="caption" color={colors.muted} style={{ marginBottom: 10 }}>
-            Admins only. These go to {event.groups.length ? event.groups.map(groupName).join(', ') : 'the whole church'}.
+            For church leaders. These go to {event.groups.length ? event.groups.map(groupName).join(', ') : 'the whole church'}.
           </AppText>
           {groupReminders.map((n) => (
             <Card key={n.id} style={{ flexDirection: 'row', alignItems: 'center' }}>

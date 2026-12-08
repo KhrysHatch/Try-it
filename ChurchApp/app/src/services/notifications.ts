@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import { arrayUnion, doc, updateDoc } from 'firebase/firestore';
+import { arrayUnion, doc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // Show notifications as a banner + sound even while the app is open.
@@ -37,6 +37,7 @@ export async function registerForPush(uid: string): Promise<string | null> {
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  await updateDoc(doc(db, 'users', uid), { pushTokens: arrayUnion(token) });
+  // Stored privately: only this member, admins and the server can read push tokens.
+  await setDoc(doc(db, 'users', uid, 'private', 'info'), { pushTokens: arrayUnion(token) }, { merge: true });
   return token;
 }

@@ -16,11 +16,12 @@ import DateTimeField from './DateTimeField';
 type Props = NativeStackScreenProps<RootStackParamList, 'Announce'>;
 
 export default function AnnounceScreen({ navigation }: Props) {
-  const { user } = useAuth();
+  const { user, isAdmin, ledGroups } = useAuth();
   const { items: allGroups } = useGroups();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [groups, setGroups] = useState<string[] | null>(null);
+  // Leaders can only send to groups they lead, so they start in group mode.
+  const [groups, setGroups] = useState<string[] | null>(isAdmin ? null : ledGroups.length === 1 ? [...ledGroups] : []);
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [sendAt, setSendAt] = useState(() => new Date(Date.now() + 3600000));
   const [repeat, setRepeat] = useState<Repeat>('none');
@@ -69,7 +70,7 @@ export default function AnnounceScreen({ navigation }: Props) {
       <Field label="Message" value={body} onChangeText={setBody} multiline placeholder="What would you like to say?" maxLength={1000} />
 
       <SectionTitle>Send to</SectionTitle>
-      <AudiencePicker groups={groups} onChange={setGroups} everyoneLabel="Whole church" />
+      <AudiencePicker groups={groups} onChange={setGroups} everyoneLabel="Whole church" limitTo={isAdmin ? undefined : ledGroups} />
 
       <SectionTitle>When</SectionTitle>
       <Choice

@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { db } from '../../firebase';
-import { BigButton, Field, Screen, SectionTitle } from '../../components/ui';
+import { BigButton, Choice, Field, Screen, SectionTitle } from '../../components/ui';
 import type { RootStackParamList } from '../../navigation';
 import AudiencePicker from './AudiencePicker';
 
@@ -13,6 +13,7 @@ export default function NewChannelScreen({ navigation }: Props) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [groups, setGroups] = useState<string[] | null>(null);
+  const [postPolicy, setPostPolicy] = useState<'everyone' | 'leaders'>('everyone');
 
   async function create() {
     if (!name.trim()) return Alert.alert('Name needed', 'e.g. “Prayer Requests” or “Fellowship & Fun”.');
@@ -21,6 +22,7 @@ export default function NewChannelScreen({ navigation }: Props) {
       name: name.trim(),
       description: description.trim(),
       groups: groups ?? [],
+      postPolicy,
       createdAt: serverTimestamp(),
     });
     navigation.goBack();
@@ -32,6 +34,15 @@ export default function NewChannelScreen({ navigation }: Props) {
       <Field label="What is it for?" value={description} onChangeText={setDescription} placeholder="A short description" />
       <SectionTitle>Who can see it</SectionTitle>
       <AudiencePicker groups={groups} onChange={setGroups} everyoneLabel="All members" />
+      <SectionTitle>Who can post</SectionTitle>
+      <Choice
+        options={[
+          { label: 'Everyone who can see it', value: 'everyone' as const },
+          { label: 'Only leaders & admins', value: 'leaders' as const },
+        ]}
+        value={postPolicy}
+        onChange={setPostPolicy}
+      />
       <BigButton icon="add-circle-outline" label="Create Chat Room" onPress={create} />
     </Screen>
   );

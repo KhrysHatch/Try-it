@@ -1,11 +1,24 @@
-// Security-rules tests. Run with: npm test (needs Java for the emulator).
+// Security-rules tests: run with `npm test` (needs Java for the Firestore emulator).
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, addDoc, collection, getDocs, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
+import {
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where,
+} from 'firebase/firestore';
 
 let env;
-const db = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
+const db = (uid, token) => (uid ? env.authenticatedContext(uid, token) : env.unauthenticatedContext()).firestore();
+
+const people = {
+  admin:   { displayName: 'Pastor', role: 'admin',  status: 'active',    groups: [],          leaderOf: [] },
+  leader:  { displayName: 'Lee',    role: 'member', status: 'active',    groups: ['music'],   leaderOf: ['music'] },
+  singer:  { displayName: 'Sam',    role: 'member', status: 'active',    groups: ['music'],   leaderOf: [] },
+  deacon:  { displayName: 'Dee',    role: 'member', status: 'active',    groups: ['deacons'], leaderOf: [] },
+  member:  { displayName: 'Mo',     role: 'member', status: 'active',    groups: [],          leaderOf: [] },
+  pending: { displayName: 'Pat',    role: 'member', status: 'pending',   groups: [],          leaderOf: [] },
+  banned:  { displayName: 'Bo',     role: 'member', status: 'suspended', groups: [],          leaderOf: [] },
+};
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -19,60 +32,168 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const d = ctx.firestore();
-    await setDoc(doc(d, 'users/admin'), { role: 'admin', groups: [], displayName: 'Pastor' });
-    await setDoc(doc(d, 'users/deacon'), { role: 'member', groups: ['deacons'], displayName: 'Dee' });
-    await setDoc(doc(d, 'users/member'), { role: 'member', groups: [], displayName: 'Mo' });
-    await setDoc(doc(d, 'groups/deacons'), { name: 'Deacons', selfJoin: false });
-    await setDoc(doc(d, 'channels/open'), { name: 'Fellowship', groups: [] });
-    await setDoc(doc(d, 'channels/deacons'), { name: 'Deacons', groups: ['deacons'] });
-    await setDoc(doc(d, 'channels/deacons/messages/m1'), { text: 'private', uid: 'deacon' });
+    for (const [uid, p] of Object.entries(people)) {
+      await setDoc(doc(d, `users/${uid}`), p);
+      await setDoc(doc(d, `users/${uid}/private/info`), { phoneNumber: '+15555550000', pushTokens: [] });
+    }
+    await setDoc(doc(d, 'groups/music'), { name: 'Music Ministry' });
+    await setDoc(doc(d, 'groups/deacons'), { name: 'Deacons' });
+    await setDoc(doc(d, 'events/e1'), { title: 'Service' });
+    await setDoc(doc(d, 'channels/open'), { name: 'Fellowship', groups: [], postPolicy: 'everyone' });
+    await setDoc(doc(d, 'channels/news'), { name: 'Church News', groups: [], postPolicy: 'leaders' });
+    await setDoc(doc(d, 'channels/music'), { name: 'Music', groups: ['music'], postPolicy: 'everyone' });
+    await setDoc(doc(d, 'channels/deacons'), { name: 'Deacons', groups: ['deacons'], postPolicy: 'everyone' });
+    await setDoc(doc(d, 'channels/music/messages/m1'), { text: 'rehearsal 7pm', uid: 'singer', authorName: 'Sam' });
+    await setDoc(doc(d, 'channels/deacons/messages/m1'), { text: 'private', uid: 'deacon', authorName: 'Dee' });
   });
+});
+
+const msg = (uid, extra = {}) => ({ text: 'hello', uid, authorName: people[uid]?.displayName, createdAt: serverTimestamp(), ...extra });
+const note = (uid, extra) => ({ status: 'scheduled', repeat: 'none', sendAt: Timestamp.now(), title: 't', body: 'b', createdBy: uid, ...extra });
+
+// ── Sign-up & approval ──
+
+test('new accounts start pending, in no groups, never admin', async () => {
+  const base = { displayName: 'New', role: 'member', status: 'pending', groups: [], leaderOf: [], remindersEnabled: true };
+  await assertFails(setDoc(doc(db('n1'), 'users/n1'), { ...base, role: 'admin' }));
+  await assertFails(setDoc(doc(db('n1'), 'users/n1'), { ...base, status: 'active' }));
+  await assertFails(setDoc(doc(db('n1'), 'users/n1'), { ...base, groups: ['deacons'] }));
+  await assertFails(setDoc(doc(db('n1'), 'users/n1'), { ...base, leaderOf: ['music'] }));
+  await assertSucceeds(setDoc(doc(db('n1'), 'users/n1'), base));
+});
+
+test('only admins approve members, set roles and make leaders', async () => {
+  await assertFails(updateDoc(doc(db('leader'), 'users/pending'), { status: 'active' }));
+  await assertFails(updateDoc(doc(db('pending'), 'users/pending'), { status: 'active' }));
+  await assertSucceeds(updateDoc(doc(db('admin'), 'users/pending'), { status: 'active' }));
+  await assertFails(updateDoc(doc(db('leader'), 'users/singer'), { leaderOf: ['music'] }));
+  await assertSucceeds(updateDoc(doc(db('admin'), 'users/singer'), { leaderOf: ['music'], role: 'admin' }));
+});
+
+test('admins cannot demote or suspend themselves', async () => {
+  await assertFails(updateDoc(doc(db('admin'), 'users/admin'), { role: 'member' }));
+  await assertFails(updateDoc(doc(db('admin'), 'users/admin'), { status: 'suspended' }));
+});
+
+test('pending members see the calendar but not chat rooms or the directory', async () => {
+  await assertSucceeds(getDoc(doc(db('pending'), 'events/e1')));
+  await assertFails(getDoc(doc(db('pending'), 'channels/open')));
+  await assertFails(getDocs(collection(db('pending'), 'users')));
+});
+
+test('suspended people are locked out of everything', async () => {
+  await assertFails(getDoc(doc(db('banned'), 'events/e1')));
+  await assertFails(addDoc(collection(db('banned'), 'channels/open/messages'), msg('banned')));
+  await assertFails(updateDoc(doc(db('banned'), 'users/banned'), { displayName: 'Changed' }));
+});
+
+// ── Group membership ──
+
+test('members cannot add or remove themselves from groups', async () => {
+  await assertFails(updateDoc(doc(db('member'), 'users/member'), { groups: ['music'] }));
+  await assertFails(updateDoc(doc(db('singer'), 'users/singer'), { groups: [] }));
+  await assertSucceeds(updateDoc(doc(db('member'), 'users/member'), { displayName: 'Maureen', remindersEnabled: false }));
+});
+
+test('leaders manage membership of their own group only', async () => {
+  await assertSucceeds(updateDoc(doc(db('leader'), 'users/member'), { groups: arrayUnion('music') }));
+  await assertSucceeds(updateDoc(doc(db('leader'), 'users/singer'), { groups: arrayRemove('music') }));
+  await assertFails(updateDoc(doc(db('leader'), 'users/member'), { groups: arrayUnion('deacons') }));
+  await assertFails(updateDoc(doc(db('leader'), 'users/deacon'), { groups: arrayRemove('deacons') }));
+  await assertFails(updateDoc(doc(db('leader'), 'users/pending'), { groups: arrayUnion('music') })); // approve first
+  await assertFails(updateDoc(doc(db('leader'), 'users/member'), { groups: arrayUnion('music'), role: 'admin' }));
+});
+
+test('admins manage any group', async () => {
+  await assertSucceeds(updateDoc(doc(db('admin'), 'users/member'), { groups: ['deacons', 'music'] }));
+  await assertFails(setDoc(doc(db('leader'), 'groups/new'), { name: 'New' }));
+  await assertSucceeds(setDoc(doc(db('admin'), 'groups/new'), { name: 'New' }));
+});
+
+// ── Privacy ──
+
+test('directory: members see only themselves; admins and leaders see others', async () => {
+  await assertSucceeds(getDoc(doc(db('member'), 'users/member')));
+  await assertFails(getDoc(doc(db('member'), 'users/singer')));
+  await assertSucceeds(getDoc(doc(db('leader'), 'users/member')));
+  await assertSucceeds(getDocs(collection(db('admin'), 'users')));
+});
+
+test('phone numbers and push tokens are private to the person and admins', async () => {
+  await assertSucceeds(getDoc(doc(db('member'), 'users/member/private/info')));
+  await assertFails(getDoc(doc(db('leader'), 'users/member/private/info')));
+  await assertSucceeds(getDoc(doc(db('admin'), 'users/member/private/info')));
+  // A member can add a push token but cannot change their verified phone number.
+  await assertSucceeds(setDoc(doc(db('member'), 'users/member/private/info'), { pushTokens: ['ExponentPushToken[x]'] }, { merge: true }));
+  await assertFails(setDoc(doc(db('member'), 'users/member/private/info'), { phoneNumber: '+15550001111' }, { merge: true }));
+});
+
+// ── Chat ──
+
+test('private group rooms are readable only by that group, its leaders and admins', async () => {
+  await assertFails(getDoc(doc(db('member'), 'channels/music/messages/m1')));
+  await assertSucceeds(getDoc(doc(db('singer'), 'channels/music/messages/m1')));
+  await assertFails(getDoc(doc(db('leader'), 'channels/deacons/messages/m1')));
+  await assertSucceeds(getDoc(doc(db('admin'), 'channels/deacons/messages/m1')));
+});
+
+test('members post as themselves, only where they belong', async () => {
+  await assertSucceeds(addDoc(collection(db('member'), 'channels/open/messages'), msg('member')));
+  await assertFails(addDoc(collection(db('member'), 'channels/open/messages'), msg('member', { authorName: 'Pastor' })));
+  await assertFails(addDoc(collection(db('member'), 'channels/open/messages'), msg('member', { uid: 'admin' })));
+  await assertFails(addDoc(collection(db('member'), 'channels/music/messages'), msg('member')));
+  await assertFails(addDoc(collection(db('pending'), 'channels/open/messages'), msg('pending')));
+});
+
+test('leader-only rooms: members read, only admins/leaders post', async () => {
+  await assertFails(addDoc(collection(db('member'), 'channels/news/messages'), msg('member')));
+  await assertSucceeds(addDoc(collection(db('admin'), 'channels/news/messages'), msg('admin')));
+});
+
+test('moderation: authors, admins and the group leader can delete messages', async () => {
+  await assertFails(deleteDoc(doc(db('member'), 'channels/music/messages/m1')));
+  await assertFails(deleteDoc(doc(db('deacon'), 'channels/music/messages/m1')));
+  await assertSucceeds(deleteDoc(doc(db('leader'), 'channels/music/messages/m1')));
+  await assertFails(deleteDoc(doc(db('leader'), 'channels/deacons/messages/m1')));
+  await assertSucceeds(deleteDoc(doc(db('deacon'), 'channels/deacons/messages/m1')));
+});
+
+test('only admins create or delete rooms', async () => {
+  await assertFails(addDoc(collection(db('leader'), 'channels'), { name: 'x', groups: ['music'] }));
+  await assertSucceeds(addDoc(collection(db('admin'), 'channels'), { name: 'x', groups: [] }));
+});
+
+test('room previews are never written for private rooms', async () => {
+  await assertSucceeds(updateDoc(doc(db('singer'), 'channels/music'), { lastMessageAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db('singer'), 'channels/music'), { lastMessageText: 'leak' }));
+  await assertSucceeds(updateDoc(doc(db('member'), 'channels/open'), { lastMessageText: 'Mo: hi' }));
+});
+
+// ── Announcements & reminders ──
+
+test('announcements: admins to anyone, leaders to their groups only, members never', async () => {
+  const notes = (uid) => collection(db(uid), 'notifications');
+  await assertSucceeds(addDoc(notes('admin'), note('admin', { kind: 'announcement', audience: { type: 'all' } })));
+  await assertSucceeds(addDoc(notes('leader'), note('leader', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
+  await assertFails(addDoc(notes('leader'), note('leader', { kind: 'announcement', audience: { type: 'all' } })));
+  await assertFails(addDoc(notes('leader'), note('leader', { kind: 'announcement', audience: { type: 'groups', groups: ['music', 'deacons'] } })));
+  await assertFails(addDoc(notes('member'), note('member', { kind: 'announcement', audience: { type: 'all' } })));
+  await assertFails(addDoc(notes('leader'), note('admin', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
+});
+
+test('anyone may set a reminder for themselves only', async () => {
+  const notes = (uid) => collection(db(uid), 'notifications');
+  await assertSucceeds(addDoc(notes('pending'), note('pending', { kind: 'reminder', audience: { type: 'users', uids: ['pending'] }, eventId: 'e1' })));
+  await assertFails(addDoc(notes('member'), note('member', { kind: 'reminder', audience: { type: 'users', uids: ['member', 'singer'] } })));
+  await assertFails(addDoc(notes('member'), note('member', { kind: 'reminder', audience: { type: 'all' } })));
+});
+
+test('people see and cancel only what they created', async () => {
+  await assertSucceeds(getDocs(query(collection(db('member'), 'notifications'), where('createdBy', '==', 'member'))));
+  await assertFails(getDocs(query(collection(db('member'), 'notifications'), where('eventId', '==', 'e1'))));
 });
 
 test('signed-out visitors can read nothing', async () => {
   await assertFails(getDoc(doc(db(null), 'events/e1')));
   await assertFails(getDoc(doc(db(null), 'channels/open')));
-});
-
-test('members cannot make themselves admin or join invite-only groups directly', async () => {
-  await assertFails(updateDoc(doc(db('member'), 'users/member'), { role: 'admin' }));
-  await assertFails(updateDoc(doc(db('member'), 'users/member'), { groups: ['deacons'] }));
-  await assertSucceeds(updateDoc(doc(db('member'), 'users/member'), { remindersEnabled: false }));
-});
-
-test('new accounts must start as plain members', async () => {
-  await assertFails(setDoc(doc(db('newbie'), 'users/newbie'), { role: 'admin', groups: [] }));
-  await assertSucceeds(setDoc(doc(db('newbie'), 'users/newbie'), { role: 'member', groups: [], displayName: 'N' }));
-});
-
-test('private group chat is only readable by that group', async () => {
-  await assertFails(getDoc(doc(db('member'), 'channels/deacons/messages/m1')));
-  await assertSucceeds(getDoc(doc(db('deacon'), 'channels/deacons/messages/m1')));
-  await assertSucceeds(getDoc(doc(db('admin'), 'channels/deacons/messages/m1')));
-});
-
-test('members can post as themselves only', async () => {
-  const msgs = collection(db('member'), 'channels/open/messages');
-  await assertSucceeds(addDoc(msgs, { text: 'hi', uid: 'member', authorName: 'Mo', createdAt: serverTimestamp() }));
-  await assertFails(addDoc(msgs, { text: 'hi', uid: 'admin', authorName: 'Pastor', createdAt: serverTimestamp() }));
-  await assertFails(addDoc(collection(db('member'), 'channels/deacons/messages'), { text: 'hi', uid: 'member', authorName: 'Mo', createdAt: serverTimestamp() }));
-});
-
-test('only admins send announcements; members may set reminders for themselves', async () => {
-  const base = { status: 'scheduled', repeat: 'none', sendAt: Timestamp.now(), title: 't', body: 'b' };
-  await assertFails(addDoc(collection(db('member'), 'notifications'), { ...base, kind: 'announcement', audience: { type: 'all' }, createdBy: 'member' }));
-  await assertFails(addDoc(collection(db('member'), 'notifications'), { ...base, kind: 'reminder', audience: { type: 'all' }, createdBy: 'member' }));
-  await assertSucceeds(addDoc(collection(db('member'), 'notifications'), { ...base, kind: 'reminder', audience: { type: 'users', uids: ['member'] }, createdBy: 'member', eventId: 'e1' }));
-  await assertSucceeds(addDoc(collection(db('admin'), 'notifications'), { ...base, kind: 'announcement', audience: { type: 'groups', groups: ['deacons'] }, createdBy: 'admin' }));
-});
-
-test('members see only their own reminders', async () => {
-  await assertSucceeds(getDocs(query(collection(db('member'), 'notifications'), where('createdBy', '==', 'member'))));
-  await assertFails(getDocs(query(collection(db('member'), 'notifications'), where('eventId', '==', 'e1'))));
-});
-
-test('message previews are not written for private rooms', async () => {
-  await assertSucceeds(updateDoc(doc(db('deacon'), 'channels/deacons'), { lastMessageAt: serverTimestamp() }));
-  await assertFails(updateDoc(doc(db('deacon'), 'channels/deacons'), { lastMessageText: 'leak' }));
-  await assertSucceeds(updateDoc(doc(db('member'), 'channels/open'), { lastMessageText: 'Mo: hi' }));
 });

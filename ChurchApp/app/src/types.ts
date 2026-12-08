@@ -1,25 +1,34 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type Role = 'member' | 'admin';
+/** pending = signed up, waiting for an admin; suspended = blocked. */
+export type Status = 'pending' | 'active' | 'suspended';
 
+/** users/{uid}: visible to the person, admins and group leaders. */
 export interface UserProfile {
   uid: string;
   displayName: string;
-  email: string;
   role: Role;
-  /** Group ids this person belongs to (e.g. "music-ministry", "deacons"). */
+  status: Status;
+  /** Group ids this person belongs to (e.g. "music-ministry", "deacons"). Set by admins/leaders. */
   groups: string[];
-  pushTokens: string[];
+  /** Groups this person leads. Set by admins. */
+  leaderOf: string[];
   /** Member may switch off event reminders; announcements always arrive. */
   remindersEnabled: boolean;
+}
+
+/** users/{uid}/private/info: only the person, admins and the server. */
+export interface PrivateInfo {
+  phoneNumber?: string;
+  email?: string;
+  pushTokens?: string[];
 }
 
 export interface Group {
   id: string;
   name: string;
   description?: string;
-  /** If true, members can join themselves. If false, only admins add people. */
-  selfJoin: boolean;
 }
 
 export interface ChurchEvent {
@@ -70,6 +79,8 @@ export interface Channel {
   description: string;
   /** Empty = open to every member. Otherwise only these groups (and admins). */
   groups: string[];
+  /** everyone = anyone who can see the room; leaders = admins and the room's group leaders. */
+  postPolicy?: 'everyone' | 'leaders';
   lastMessageAt?: Timestamp;
   lastMessageText?: string;
 }

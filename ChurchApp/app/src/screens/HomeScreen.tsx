@@ -12,8 +12,7 @@ import type { RootStackParamList } from '../navigation';
 
 export default function HomeScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { profile, isAdmin } = useAuth();
-  const myGroups = profile?.groups ?? [];
+  const { profile, isAdmin, myGroups } = useAuth();
   const { items: events } = useUpcomingEvents(30);
   const { items: announcements } = useRecentAnnouncements();
   const { items: videos } = useVideos();
@@ -34,6 +33,16 @@ export default function HomeScreen() {
         {firstName ? `Hello, ${firstName}` : CHURCH.name}
       </AppText>
       <AppText color={colors.muted}>{CHURCH.tagline}</AppText>
+
+      {profile?.status === 'pending' && (
+        <Card style={{ backgroundColor: colors.highlight, marginTop: 14, borderColor: colors.accent, borderWidth: 2 }}>
+          <AppText bold>Your account is waiting for approval</AppText>
+          <AppText style={{ marginTop: 4 }}>
+            The church office will approve you soon. Until then you can see the calendar, sermons and announcements.
+            Chat rooms open once you’re approved.
+          </AppText>
+        </Card>
+      )}
 
       <View style={{ marginTop: 16 }}>
         <BigButton icon="radio-outline" label="Watch Live Service" onPress={() => Linking.openURL(CHURCH.youtubeLiveUrl)} />

@@ -16,14 +16,13 @@ import type { ChurchEvent } from '../types';
  */
 export default function CalendarScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { profile, isAdmin } = useAuth();
+  const { isAdmin, myGroups } = useAuth();
   const { items, loading } = useUpcomingEvents();
   const { items: groups } = useGroups();
   const [filter, setFilter] = useState<'all' | 'mine'>('all');
   const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
 
   const sections = useMemo(() => {
-    const myGroups = profile?.groups ?? [];
     const now = Date.now();
     const visible = items.filter(
       (e) =>
@@ -36,7 +35,7 @@ export default function CalendarScreen() {
       byDay.set(day, [...(byDay.get(day) ?? []), e]);
     }
     return [...byDay.entries()].map(([title, data]) => ({ title, data }));
-  }, [items, filter, profile, isAdmin]);
+  }, [items, filter, myGroups, isAdmin]);
 
   if (loading) return <Loading />;
 

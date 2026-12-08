@@ -7,6 +7,8 @@ export const CHURCH = {
   youtubeChannelUrl: 'https://www.youtube.com/@YourChurch',
   /** YouTube's /live URL always points at the current live stream. */
   youtubeLiveUrl: 'https://www.youtube.com/@YourChurch/live',
+  /** Country code assumed for phone numbers typed without "+" (1 = US/Canada). */
+  defaultCountryCode: '1',
   /** Church office phone, shown on Settings for people who need help. */
   officePhone: '(555) 555-1234',
   /** Time zone used to display event times. */

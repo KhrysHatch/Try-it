@@ -9,10 +9,23 @@ import type { RootStackParamList } from '../navigation';
 
 export default function CommunityScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { profile, isAdmin } = useAuth();
-  const { items, loading } = useChannels();
-  const visible = items.filter((c) => isForMe(c.groups, profile?.groups ?? [], isAdmin));
+  const { profile, isAdmin, isActive, myGroups } = useAuth();
+  const { items, loading } = useChannels(isActive);
+  const visible = items.filter((c) => isForMe(c.groups, myGroups, isAdmin));
 
+  if (!isActive) {
+    return (
+      <Screen>
+        <EmptyState
+          text={
+            profile?.status === 'suspended'
+              ? 'Your account is turned off. Please call the church office.'
+              : 'Chat rooms open once the church office approves your account. Thank you for your patience!'
+          }
+        />
+      </Screen>
+    );
+  }
   if (loading) return <Loading />;
   return (
     <Screen>
@@ -23,7 +36,7 @@ export default function CommunityScreen() {
       {visible.map((c) => (
         <MenuRow
           key={c.id}
-          icon={c.groups.length ? 'lock-closed-outline' : 'chatbubbles-outline'}
+          icon={c.postPolicy === 'leaders' ? 'megaphone-outline' : c.groups.length ? 'lock-closed-outline' : 'chatbubbles-outline'}
           label={c.name}
           detail={c.lastMessageText ? `Latest: ${c.lastMessageText}` : c.description}
           onPress={() => nav.navigate('Channel', { channelId: c.id, name: c.name })}

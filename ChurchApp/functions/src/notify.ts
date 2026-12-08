@@ -51,11 +51,18 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
   const respectMute = n.kind === 'reminder' && audience.type !== 'users';
   const recipients = await resolveRecipients(audience);
 
+  const eligible = recipients.filter(
+    (u) => u.get('status') !== 'suspended' && !(respectMute && u.get('remindersEnabled') === false),
+  );
+  // Push tokens live in each member's private doc (only they, admins and the server can read it).
+  const privateDocs = eligible.length
+    ? await db.getAll(...eligible.map((u) => db.doc(`users/${u.id}/private/info`)))
+    : [];
   const tokenOwner = new Map<string, string>();
-  for (const u of recipients) {
-    if (respectMute && u.get('remindersEnabled') === false) continue;
-    for (const t of (u.get('pushTokens') as string[] | undefined) ?? []) {
-      if (Expo.isExpoPushToken(t)) tokenOwner.set(t, u.id);
+  for (const p of privateDocs) {
+    const uid = p.ref.parent.parent!.id;
+    for (const t of (p.get('pushTokens') as string[] | undefined) ?? []) {
+      if (Expo.isExpoPushToken(t)) tokenOwner.set(t, uid);
     }
   }
 
@@ -76,7 +83,7 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
         // App was deleted from that phone: forget the token.
         const token = chunk[i].to as string;
         const uid = tokenOwner.get(token);
-        if (uid) db.doc(`users/${uid}`).update({ pushTokens: FieldValue.arrayRemove(token) }).catch(() => {});
+        if (uid) db.doc(`users/${uid}/private/info`).update({ pushTokens: FieldValue.arrayRemove(token) }).catch(() => {});
       }
     });
   }
@@ -102,7 +109,7 @@ async function resolveRecipients(a: Audience): Promise<DocumentSnapshot[]> {
 
 async function afterSend(doc: DocumentSnapshot) {
   const n = doc.data()!;
-  if (n.kind === 'announcement') {
+  if (n.kind === 'announcement' && !n.internal) {
     // Keep a copy for the Home screen feed.
     await db.collection('announcements').doc(doc.id).set({
       title: n.title,

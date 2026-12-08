@@ -130,3 +130,29 @@ export function parseYouTubeFeed(xml: string) {
   }
   return videos;
 }
+
+/**
+ * Turn what a person typed into E.164 ("+15555551234"), or null if it can't be a phone number.
+ * Numbers without a leading "+" are assumed to be in `defaultCountryCode` (US/Canada = "1").
+ */
+export function normalizePhone(input: string, defaultCountryCode = '1'): string | null {
+  const trimmed = input.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  let e164: string;
+  if (trimmed.startsWith('+')) e164 = `+${digits}`;
+  else if (defaultCountryCode === '1' && digits.length === 11 && digits.startsWith('1')) e164 = `+${digits}`;
+  else e164 = `+${defaultCountryCode}${digits}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(e164)) return null;
+  if (defaultCountryCode === '1' && e164.startsWith('+1') && e164.length !== 12) return null;
+  return e164;
+}
+
+/** "+15555550100:123456, +15555550101:654321" → Map(phone → code). Used for App Store review / testing. */
+export function parseTestNumbers(spec: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const pair of spec.split(',')) {
+    const [phone, code] = pair.split(':').map((s) => s?.trim());
+    if (phone && code) out.set(phone, code);
+  }
+  return out;
+}

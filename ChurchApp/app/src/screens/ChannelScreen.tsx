@@ -17,12 +17,19 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Channel'>;
 
 export default function ChannelScreen({ route }: Props) {
   const { channelId } = route.params;
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isAdmin, myGroups, ledGroups } = useAuth();
   const { items } = useMessages(channelId);
   const channel = useDoc<Channel>(`channels/${channelId}`);
   const [text, setText] = useState('');
   const fontSize = useFontSize('body');
   const headerHeight = useHeaderHeight();
+
+  const roomGroups = channel?.groups ?? [];
+  const leadsRoom = roomGroups.some((g) => ledGroups.includes(g));
+  const canSee = roomGroups.length === 0 || isAdmin || roomGroups.some((g) => myGroups.includes(g));
+  // Mirrors firestore.rules: who may post and who may remove others' messages.
+  const canPost = canSee && (channel?.postPolicy !== 'leaders' || isAdmin || leadsRoom);
+  const canModerate = isAdmin || leadsRoom;
 
   async function send() {
     const body = text.trim();
@@ -49,7 +56,7 @@ export default function ChannelScreen({ route }: Props) {
   }
 
   function onLongPress(m: Message) {
-    if (m.uid !== user?.uid && !isAdmin) return;
+    if (m.uid !== user?.uid && !canModerate) return;
     Alert.alert('Delete this message?', m.text, [
       { text: 'Keep it', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => deleteDoc(doc(db, 'channels', channelId, 'messages', m.id)) },
@@ -100,6 +107,13 @@ export default function ChannelScreen({ route }: Props) {
           );
         }}
       />
+      {!canPost ? (
+        <View style={{ padding: 16, borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+          <AppText color={colors.muted} style={{ textAlign: 'center' }}>
+            Only church leaders post in this room. You can read everything here.
+          </AppText>
+        </View>
+      ) : (
       <View
         style={{
           flexDirection: 'row',
@@ -150,6 +164,7 @@ export default function ChannelScreen({ route }: Props) {
           </AppText>
         </Pressable>
       </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

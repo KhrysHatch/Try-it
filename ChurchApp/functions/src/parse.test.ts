@@ -35,3 +35,18 @@ test('reads a YouTube feed', () => {
   assert.equal(v.title, 'Sunday Service & Sermon');
   assert.equal(v.url, 'https://www.youtube.com/watch?v=abc123');
 });
+
+import { normalizePhone, parseTestNumbers } from './parse.js';
+
+test('normalizes phone numbers the way people type them', () => {
+  assert.equal(normalizePhone('(555) 555-1234'), '+15555551234');
+  assert.equal(normalizePhone('1-555-555-1234'), '+15555551234');
+  assert.equal(normalizePhone('+44 7700 900123'), '+447700900123');
+  assert.equal(normalizePhone('555-1234'), null);
+  assert.equal(normalizePhone('hello'), null);
+});
+
+test('parses test phone numbers', () => {
+  assert.equal(parseTestNumbers('+15555550100:123456, +15555550101:654321').get('+15555550101'), '654321');
+  assert.equal(parseTestNumbers('').size, 0);
+});
