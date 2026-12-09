@@ -296,3 +296,24 @@ test('new members of a group see its earlier announcements and events', async ()
   await assertSucceeds(getDoc(doc(db('member'), 'events/careMeeting')));
   await assertSucceeds(getDoc(doc(db('member'), 'channels/care')));
 });
+
+// ── Photos/audio and pinning ──
+
+const photo = [{ type: 'image', path: 'channels/open/x/photo.jpg', name: 'photo.jpg', width: 800, height: 600 }];
+
+test('only admins attach photos or audio', async () => {
+  await assertSucceeds(addDoc(collection(db('admin'), 'channels/open/messages'), msg('admin', { text: '', attachments: photo })));
+  await assertFails(addDoc(collection(db('member'), 'channels/open/messages'), msg('member', { attachments: photo })));
+  await assertFails(addDoc(collection(db('leader'), 'channels/music/messages'), msg('leader', { attachments: photo })));
+  await assertFails(addDoc(collection(db('admin'), 'channels/open/messages'), msg('admin', { text: '' }))); // empty message
+});
+
+test('admins and the room’s leaders pin; nobody edits message text', async () => {
+  const pin = (uid) => ({ pinned: true, pinnedAt: serverTimestamp(), pinnedBy: uid });
+  await assertSucceeds(updateDoc(doc(db('admin'), 'channels/deacons/messages/m1'), pin('admin')));
+  await assertSucceeds(updateDoc(doc(db('leader'), 'channels/music/messages/m1'), pin('leader')));
+  await assertFails(updateDoc(doc(db('leader'), 'channels/deacons/messages/m1'), pin('leader')));
+  await assertFails(updateDoc(doc(db('singer'), 'channels/music/messages/m1'), pin('singer')));
+  await assertFails(updateDoc(doc(db('admin'), 'channels/music/messages/m1'), { ...pin('admin'), text: 'edited' }));
+  await assertSucceeds(getDocs(query(collection(db('singer'), 'channels/music/messages'), where('pinned', '==', true))));
+});

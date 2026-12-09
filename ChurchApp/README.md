@@ -12,6 +12,8 @@ An iPhone + Android app for the congregation. It covers:
 | **Groups (segments)** | e.g. Music Ministry, Deacons. Announcements, events, reminders and chat rooms can target just those groups. Only admins and that group's leaders put people in groups. |
 | **Permissions** | New sign-ups wait for approval. Church-wide **admins**, per-group **leaders**, and **members**. See [Who can do what](#who-can-do-what). |
 | **Forum / chat rooms** | Admins create topic rooms (Prayer Requests, Fellowship, Bible Study…). Rooms can be open to all or private to a group, and either open for everyone to post or "leaders only" (announcement-style). |
+| **Photos & audio in chat** | Admins can attach up to 6 photos and/or audio files (choir rehearsals, sermon clips) to a message. Photos open full screen; audio plays in the app with a big Play button and 15-second skip. Photos are shrunk before upload so they're quick on slow connections. |
+| **Pinned messages** | Admins (and the room's group leaders) pin important messages to the top of a room from the message's ⋯ menu. The newest pin shows first; *Show all* lists the rest. |
 | **Sermons & live stream** | Past services come from the church YouTube channel automatically; *Watch Live* opens the current stream. Videos open in the YouTube app members already know. |
 | **Ask to join** | Members tap *Ask to Join* on a visible group; that group's leaders and the admins get a push and approve in *Me → Join Requests*. |
 | **Group pages** | Each group has a page with its chat room, upcoming events and earlier announcements. New members see everything from before they joined. |
@@ -67,6 +69,8 @@ Enforced on the server by `firestore.rules` (the app only hides buttons people c
 | Post in a "leaders only" room | — | — | if it's their group's room | ✅ |
 | Delete own messages | — | ✅ | ✅ | ✅ |
 | Delete others' messages | — | — | in their group's rooms | ✅ |
+| Attach photos / audio to messages | — | — | — | ✅ |
+| Pin / unpin messages in a room | — | — | in their group's rooms | ✅ |
 | Add/remove members of a group | — | — | their group only | any group |
 | Send announcements & event reminders | — | — | to their group only | to anyone |
 | See member list | — | — | ✅ (names & groups) | ✅ |
@@ -152,8 +156,11 @@ functions require it. For a congregation-sized app the cost is typically $0–2/
    cp functions/.env.example functions/.env   # fill it in (calendar, YouTube, Twilio, first admins)
    firebase functions:secrets:set TWILIO_AUTH_TOKEN
    (cd functions && npm install)
-   firebase deploy --only firestore,functions
+   firebase deploy --only firestore,functions,storage
    ```
+   Before the first deploy, turn on **Storage** in the Firebase console (Build → Storage → Get started);
+   it holds the photos and audio posted in chat rooms. `storage.rules` lets only admins upload, and only
+   people who can see a room can open its files. Deleting a message deletes its files.
    The YouTube channel id starts with `UC` (YouTube Studio → Settings → Channel → Advanced settings).
    Put the pastor's or office's phone number in `BOOTSTRAP_ADMINS`: they become admin the first time
    they sign in, and approve everyone else from the app.
@@ -186,8 +193,8 @@ for the sign-in functions, so only your real app can ask for text codes.
 ```sh
 cd functions && npm test         # calendar description parsing, repeats, YouTube feed, phone numbers
 cd rules-tests && npm install
-npm test                         # who-can-do-what: 29 permission checks in the Firestore emulator (needs Java)
-npm run test:e2e                 # phone sign-in + hidden-group switching end to end in the emulators (no texts sent)
+npm test                         # who-can-do-what: 33 permission checks in the Firestore + Storage emulators (needs Java)
+npm run test:e2e                 # phone sign-in, hidden-group switching, media cleanup end to end (no texts sent)
 ```
 
 To try the whole thing locally (website + test data, no real texts):
@@ -220,7 +227,8 @@ cd app && npm run typecheck
   `@react-native-firebase`. Twilio Verify works the same on every phone, in Expo Go, and in the emulators.
   Switching later is possible; accounts are keyed by phone number either way.
 * **Chat notifications** — no push when someone posts in a room yet (easy to add as a Firestore trigger; would want a per-room mute).
-* **Moderation** — admins and authors can delete messages (long-press); no reporting/blocking yet.
+* **Moderation** — admins and authors can delete messages (⋯ button on the message); no reporting/blocking yet.
+* **Media** — only admins can upload for now (one line in `firestore.rules` + `storage.rules` to allow group leaders too). No recording audio inside the app yet — record with the phone's voice memo app, then attach. Announcements can't carry photos yet. Very long audio (over 200 MB) is refused.
 * **Announcement visibility** — group announcements only *show* on the Home screen for those groups, but any
   approved-or-waiting member could technically read them through the database. Use a private chat room for anything sensitive.
 * **Leaving a group** — members can't leave a group themselves (by design); an admin or the group's leader removes them.

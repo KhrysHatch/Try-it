@@ -3,6 +3,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
+import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { firebaseConfig } from './config';
 
@@ -28,6 +29,7 @@ export const auth = (() => {
 
 export const db = getFirestore(app);
 export const functions = getFunctions(app);
+export const storage = getStorage(app);
 
 // Local development against `firebase emulators:start` (set EXPO_PUBLIC_USE_EMULATORS=1).
 if (process.env.EXPO_PUBLIC_USE_EMULATORS === '1') {
@@ -35,4 +37,5 @@ if (process.env.EXPO_PUBLIC_USE_EMULATORS === '1') {
   FirebaseAuth.connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, host, 8080);
   connectFunctionsEmulator(functions, host, 5001);
+  connectStorageEmulator(storage, host, 9199);
 }

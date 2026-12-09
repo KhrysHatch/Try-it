@@ -91,12 +91,28 @@ export interface Channel {
   lastMessageText?: string;
 }
 
+/** A photo or audio file attached to a chat message (the file lives in Firebase Storage at `path`). */
+export interface Attachment {
+  type: 'image' | 'audio';
+  path: string;
+  name: string;
+  contentType: string;
+  size?: number;
+  width?: number;
+  height?: number;
+}
+
 export interface Message {
   id: string;
   text: string;
   uid: string;
   authorName: string;
   createdAt?: Timestamp;
+  attachments?: Attachment[];
+  /** Pinned to the top of the room by an admin or the room's leader. */
+  pinned?: boolean;
+  pinnedAt?: Timestamp;
+  pinnedBy?: string;
 }
 
 export interface Video {

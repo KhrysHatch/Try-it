@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import { setAudioModeAsync } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
@@ -72,6 +73,11 @@ function Tabs() {
 function Root() {
   const { user, profile, isAdmin, isLeader, loading } = useAuth();
   const headerSize = useFontSize('heading');
+
+  // Let sermon/hymn audio play even when an iPhone's silent switch is on.
+  useEffect(() => {
+    if (Platform.OS !== 'web') setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+  }, []);
 
   // Register this phone for push once signed in.
   useEffect(() => {

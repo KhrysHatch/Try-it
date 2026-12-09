@@ -161,17 +161,24 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if canSee(room().groups);
+        // Photos/audio (stored in Firebase Storage, see storage.rules) may be attached by admins only.
+        function hasMedia() { return request.resource.data.get('attachments', []).size() > 0; }
         allow create: if canPost(room())
-          && request.resource.data.keys().hasOnly(['text', 'uid', 'authorName', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['text', 'uid', 'authorName', 'createdAt', 'attachments'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.authorName == me().displayName   // no posting under someone else's name
           && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
+          && (request.resource.data.text.size() > 0 || hasMedia())
+          && (!hasMedia() || (isAdmin() && request.resource.data.attachments.size() <= 6))
           && request.resource.data.createdAt == request.time;
         // Authors remove their own; admins and the group's leaders moderate.
         allow delete: if (isActive() && resource.data.uid == request.auth.uid) || canModerate(room());
-        allow update: if false;
+        // Pin / unpin: admins and the room's group leaders. Message content can never be edited.
+        allow update: if canModerate(room())
+          && changed().hasOnly(['pinned', 'pinnedAt', 'pinnedBy'])
+          && request.resource.data.pinned is bool
+          && request.resource.data.pinnedBy == request.auth.uid;
       }
     }
 
