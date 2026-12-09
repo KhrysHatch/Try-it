@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "St. Luke",
+    "slug": "church-app",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.yourchurch.app"
+    },
+    "android": {
+      "package": "org.yourchurch.app"
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#1F3A5F"
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow access to your photos so you can share them in church chat rooms.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "St. Luke Worship & Word Church",
+      "shortName": "St. Luke"
+    }
+  }
+}

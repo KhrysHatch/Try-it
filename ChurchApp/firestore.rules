@@ -1,0 +1,232 @@
+rules_version = '2';
+
+// ─── Permission model ──────────────────────────────────────────────────────
+//
+//  Account status   pending   → just signed up. Can see calendar, sermons and
+//                               church-wide announcements; cannot see chat rooms
+//                               or the member list. Waits for an admin.
+//                   active    → approved member.
+//                   suspended → blocked from everything (sign-in still works,
+//                               but every read/write here is refused).
+//
+//  Church role      member    → read, chat where allowed, set own reminders,
+//                               change own name. Cannot change own groups.
+//                   admin     → everything: approve people, set roles and
+//                               groups, create rooms, announce to anyone.
+//
+//  Group leader     users/{uid}.leaderOf = ["music-ministry"]. Set by admins.
+//                   A leader may, for the groups they lead only: add/remove
+//                   active members, send announcements and reminders, post in
+//                   leader-only rooms, and delete messages in that group's rooms.
+//
+//  Only admins and the server change roles, status, leaderOf. Only admins and
+//  that group's leaders change group membership.
+//
+//  Group visibility (admins only): groups/{id}.visibility = "listed" | "unlisted".
+//  An unlisted (hidden) group — and every event, chat room and announcement tied
+//  to it (marked hidden: true by the server) — is invisible to anyone who isn't
+//  in that group, leading it, or an admin. Members always see their own groups.
+//  A document missing "hidden" is refused, so nothing leaks before the server marks it.
+// ───────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn()    { return request.auth != null; }
+    function myPath()      { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function hasProfile()  { return signedIn() && exists(myPath()); }
+    function me()          { return get(myPath()).data; }
+    function myStatus()    { return hasProfile() ? me().get('status', 'pending') : 'pending'; }
+    function notSuspended(){ return signedIn() && myStatus() != 'suspended'; }
+    function isActive()    { return signedIn() && myStatus() == 'active'; }
+    function isAdmin()     { return isActive() && me().get('role', 'member') == 'admin'; }
+    function myLedGroups() { return hasProfile() ? me().get('leaderOf', []) : []; }
+    function isLeader()    { return isActive() && myLedGroups().size() > 0; }
+    // Leads every one of these groups (and there is at least one).
+    function leadsAll(groups) { return isActive() && groups.size() > 0 && myLedGroups().toSet().hasAll(groups); }
+    function leadsAny(groups) { return isActive() && myLedGroups().hasAny(groups); }
+
+    // Empty group list = open to every active member.
+    function canSee(groups) {
+      return isActive() && (groups.size() == 0 || isAdmin()
+        || me().get('groups', []).hasAny(groups) || myLedGroups().hasAny(groups));
+    }
+    function changed()      { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Listed content, or content for a group I belong to / lead (admins see all).
+    // Fields are read directly (no defaults): a document missing them is simply refused.
+    // (A default value would let the rules engine approve unfiltered queries.)
+    function visible(data)  {
+      return data.hidden == false
+        // (the document's list must come first, or the engine can't approve "my groups" queries)
+        || (isActive() && (isAdmin() || data.groups.hasAny(me().groups) || data.groups.hasAny(me().leaderOf)));
+    }
+
+    // ── People ──
+    match /users/{uid} {
+      // Members see only themselves; admins and leaders see the directory (no contact details here).
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isLeader());
+
+      // Everyone starts as a pending member in no groups.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['displayName', 'role', 'status', 'groups', 'leaderOf', 'remindersEnabled', 'createdAt'])
+        && request.resource.data.role == 'member'
+        && request.resource.data.status == 'pending'
+        && request.resource.data.groups.size() == 0
+        && request.resource.data.leaderOf.size() == 0;
+
+      allow update: if
+        // Admins: anything, except demoting or suspending themselves (avoids locking the church out).
+        (isAdmin() && !(request.auth.uid == uid && changed().hasAny(['role', 'status'])))
+        // The member: their own name and reminder preference only.
+        || (signedIn() && request.auth.uid == uid && notSuspended()
+            && changed().hasOnly(['displayName', 'remindersEnabled'])
+            && request.resource.data.displayName is string
+            && request.resource.data.displayName.size() > 0
+            && request.resource.data.displayName.size() <= 60)
+        // A group leader: add/remove active members, only in the groups they lead.
+        || (isLeader() && resource.data.get('status', 'pending') == 'active'
+            && changed().hasOnly(['groups'])
+            && request.resource.data.groups.toSet().difference(resource.data.groups.toSet())
+                 .union(resource.data.groups.toSet().difference(request.resource.data.groups.toSet()))
+                 .hasOnly(myLedGroups()));
+
+      allow delete: if isAdmin();
+
+      // Phone, email, push tokens: only the person, admins and the server.
+      match /private/{docId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pushTokens', 'email', 'phoneNumber'])
+          && request.resource.data.get('email', null) == request.auth.token.get('email', null)
+          // the phone number is written by the server after the text code is checked
+          && request.resource.data.get('phoneNumber', null) == (resource == null ? null : resource.data.get('phoneNumber', null));
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ── Church-wide content (written by admins or the server) ──
+    match /groups/{id} {
+      allow read: if notSuspended() && (
+        resource.data.visibility == 'listed'
+        || isAdmin()
+        || (hasProfile() && (id in me().get('groups', []) || id in myLedGroups())));
+      allow create, update: if isAdmin()
+        && request.resource.data.visibility in ['listed', 'unlisted'];
+      allow delete: if isAdmin();
+    }
+    match /config/{id}        { allow read: if notSuspended(); allow write: if isAdmin(); }
+    match /videos/{id}        { allow read: if notSuspended(); allow write: if false; }
+    match /events/{id}        { allow read: if notSuspended() && visible(resource.data); allow write: if false; }
+    match /announcements/{id} { allow read: if notSuspended() && visible(resource.data); allow write: if false; }
+
+    // ── Push notification queue ──
+    match /notifications/{id} {
+      function valid() {
+        let n = request.resource.data;
+        return n.createdBy == request.auth.uid && n.status == 'scheduled'
+          && n.kind in ['reminder', 'announcement']
+          && n.title is string && n.title.size() <= 100
+          && n.body is string && n.body.size() <= 1000
+          // Photos: admins and leaders (who may only announce to their groups), announcements only,
+          // up to 4, stored in this notification's folder.
+          && (!('attachments' in n) || ((isAdmin() || isLeader()) && n.kind == 'announcement'
+              && n.attachments is list && n.attachments.size() >= 1 && n.attachments.size() <= 4
+              && n.mediaId == id));
+      }
+      allow read: if isAdmin() || (signedIn() && resource.data.createdBy == request.auth.uid);
+      allow create: if valid() && (
+        isAdmin()
+        // Leaders: only to groups they lead.
+        || (request.resource.data.audience.type == 'groups' && leadsAll(request.resource.data.audience.groups))
+        // Anyone not suspended: a one-time reminder for themselves.
+        || (notSuspended() && request.resource.data.kind == 'reminder'
+            && request.resource.data.audience.type == 'users'
+            && request.resource.data.audience.uids == [request.auth.uid]
+            && request.resource.data.repeat == 'none'));
+      // Admins edit anything; creators may only cancel their own.
+      allow update: if isAdmin() || (signedIn() && resource.data.createdBy == request.auth.uid
+        && changed().hasOnly(['status']) && request.resource.data.status == 'cancelled');
+      allow delete: if isAdmin();
+    }
+
+    // ── Chat rooms ──
+    match /channels/{channelId} {
+      function room()        { return get(/databases/$(database)/documents/channels/$(channelId)).data; }
+      // postPolicy "everyone" = anyone who can see the room; "leaders" = admins and the room's group leaders.
+      function canPost(r)    { return canSee(r.groups) && (r.get('postPolicy', 'everyone') == 'everyone' || isAdmin() || leadsAny(r.groups)); }
+      function canModerate(r){ return isAdmin() || leadsAny(r.groups); }
+
+      // Members see open rooms, listed group rooms, and rooms of their own groups.
+      allow read: if isActive() && visible(resource.data);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (canPost(resource.data)
+        && changed().hasOnly(['lastMessageAt', 'lastMessageText'])
+        // never preview private rooms' messages in the room list
+        && (resource.data.groups.size() == 0 || !changed().hasAny(['lastMessageText'])));
+
+      match /messages/{messageId} {
+        allow read: if canSee(room().groups);
+        // Photos/audio (stored in Firebase Storage, see storage.rules) may be attached by admins and
+        // group leaders, in any room they may post in.
+        function hasMedia() { return request.resource.data.get('attachments', []).size() > 0; }
+        allow create: if canPost(room())
+          && request.resource.data.keys().hasOnly(['text', 'uid', 'authorName', 'createdAt', 'attachments'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.authorName == me().displayName   // no posting under someone else's name
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 2000
+          && (request.resource.data.text.size() > 0 || hasMedia())
+          && (!hasMedia() || ((isAdmin() || isLeader()) && request.resource.data.attachments.size() <= 6))
+          && request.resource.data.createdAt == request.time;
+        // Authors remove their own; admins and the group's leaders moderate.
+        allow delete: if (isActive() && resource.data.uid == request.auth.uid) || canModerate(room());
+        // Pin / unpin: admins and the room's group leaders. Message content can never be edited.
+        allow update: if canModerate(room())
+          && changed().hasOnly(['pinned', 'pinnedAt', 'pinnedBy'])
+          && request.resource.data.pinned is bool
+          && request.resource.data.pinnedBy == request.auth.uid;
+      }
+    }
+
+    // ── Requests to join a group ──
+    // Members ask to join a *visible* group; that group's leaders or an admin decide.
+    // Document id is "<groupId>_<uid>", so there is at most one request per person per group.
+    match /joinRequests/{requestId} {
+      function group(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+      function canDecide(gid) { return isAdmin() || (isActive() && gid in myLedGroups()); }
+      function notAlreadyIn(gid) { return !(gid in me().get('groups', [])); }
+
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin()
+        || (isActive() && resource.data.groupId in me().leaderOf));
+
+      allow create: if isActive()
+        && requestId == request.resource.data.groupId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'groupId', 'groupName', 'displayName', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName == me().displayName
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && group(request.resource.data.groupId).visibility == 'listed'
+        && notAlreadyIn(request.resource.data.groupId);
+
+      allow update: if
+        // The member: withdraw a pending request, or ask again after withdrawing / after being removed.
+        (isActive() && resource.data.uid == request.auth.uid
+          && changed().hasOnly(['status', 'createdAt'])
+          && ((resource.data.status == 'pending' && request.resource.data.status == 'cancelled')
+              || (resource.data.status in ['cancelled', 'approved'] && request.resource.data.status == 'pending'
+                  && request.resource.data.createdAt == request.time
+                  && notAlreadyIn(resource.data.groupId))))
+        // The group's leaders or an admin: approve or decline (a declined request can still be approved later).
+        || (canDecide(resource.data.groupId) && resource.data.status in ['pending', 'declined']
+          && changed().hasOnly(['status', 'decidedBy', 'decidedAt'])
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.decidedAt == request.time);
+
+      allow delete: if isAdmin();
+    }
+
+    // phoneSignInAttempts and anything else: server only (no rule = no access).
+  }
+}

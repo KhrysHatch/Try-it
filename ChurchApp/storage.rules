@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Photos and audio attached to chat messages, and photos on announcements.
+//   Upload: admins and group leaders (images up to 15 MB, audio up to 200 MB).
+//   View/play: the same people who can read that room (see firestore.rules).
+//   Files are removed by the server when their message is deleted.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function me()       { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function isActive() { return request.auth != null && me().status == 'active'; }
+    function isAdmin()  { return isActive() && me().role == 'admin'; }
+    // Admins and anyone who leads a group may upload.
+    function canUpload() { return isAdmin() || (isActive() && me().get('leaderOf', []).size() > 0); }
+    // Mirrors firestore.rules: "leaders only" rooms take posts from admins and that room's leaders.
+    function canPost(channelId) {
+      let room = firestore.get(/databases/(default)/documents/channels/$(channelId)).data;
+      return room.get('postPolicy', 'everyone') == 'everyone' || isAdmin() || me().get('leaderOf', []).hasAny(room.groups);
+    }
+    function canSee(channelId) {
+      let groups = firestore.get(/databases/(default)/documents/channels/$(channelId)).data.groups;
+      return isActive() && (groups.size() == 0 || isAdmin()
+        || me().get('groups', []).hasAny(groups) || me().get('leaderOf', []).hasAny(groups));
+    }
+
+    match /channels/{channelId}/{messageId}/{fileName} {
+      allow read: if canSee(channelId);
+      allow create: if canUpload() && canSee(channelId) && canPost(channelId)
+        && ((request.resource.contentType.matches('image/.*') && request.resource.size < 15 * 1024 * 1024)
+            || (request.resource.contentType.matches('audio/.*') && request.resource.size < 200 * 1024 * 1024));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    // Photos on announcements. The folder is named after the first announcement of a
+    // series (repeats reuse it), so viewing follows that announcement's visibility.
+    function canSeeAnnouncement(mediaId) {
+      let path = /databases/(default)/documents/announcements/$(mediaId);
+      let a = firestore.get(path).data;
+      return request.auth != null && me().status != 'suspended' && firestore.exists(path)
+        && (a.hidden == false
+            || (isActive() && (me().get('groups', []).hasAny(a.groups) || me().get('leaderOf', []).hasAny(a.groups))));
+    }
+    match /announcements/{mediaId}/{fileName} {
+      // Admins also see photos of announcements still waiting to go out.
+      allow read: if isAdmin() || canSeeAnnouncement(mediaId);
+      allow create: if canUpload() && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 15 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    // Everything else: no access.
+  }
+}
