@@ -127,8 +127,9 @@ service cloud.firestore {
           && n.kind in ['reminder', 'announcement']
           && n.title is string && n.title.size() <= 100
           && n.body is string && n.body.size() <= 1000
-          // Photos: admins only, announcements only, up to 4, stored in this notification's folder.
-          && (!('attachments' in n) || (isAdmin() && n.kind == 'announcement'
+          // Photos: admins and leaders (who may only announce to their groups), announcements only,
+          // up to 4, stored in this notification's folder.
+          && (!('attachments' in n) || ((isAdmin() || isLeader()) && n.kind == 'announcement'
               && n.attachments is list && n.attachments.size() >= 1 && n.attachments.size() <= 4
               && n.mediaId == id));
       }
@@ -165,7 +166,8 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if canSee(room().groups);
-        // Photos/audio (stored in Firebase Storage, see storage.rules) may be attached by admins only.
+        // Photos/audio (stored in Firebase Storage, see storage.rules) may be attached by admins and
+        // group leaders, in any room they may post in.
         function hasMedia() { return request.resource.data.get('attachments', []).size() > 0; }
         allow create: if canPost(room())
           && request.resource.data.keys().hasOnly(['text', 'uid', 'authorName', 'createdAt', 'attachments'])
@@ -174,7 +176,7 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 2000
           && (request.resource.data.text.size() > 0 || hasMedia())
-          && (!hasMedia() || (isAdmin() && request.resource.data.attachments.size() <= 6))
+          && (!hasMedia() || ((isAdmin() || isLeader()) && request.resource.data.attachments.size() <= 6))
           && request.resource.data.createdAt == request.time;
         // Authors remove their own; admins and the group's leaders moderate.
         allow delete: if (isActive() && resource.data.uid == request.auth.uid) || canModerate(room());

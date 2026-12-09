@@ -58,7 +58,7 @@ const safeName = (name: string) => name.replace(/[^\w.\- ]+/g, '').trim().slice(
 
 /**
  * Upload files into a folder: `channels/{channelId}/{messageId}` for chat,
- * `announcements/{mediaId}` for announcements (storage.rules: admins only).
+ * `announcements/{mediaId}` for announcements (storage.rules: admins and group leaders).
  */
 export async function uploadAttachments(
   folder: string,

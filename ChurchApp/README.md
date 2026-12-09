@@ -7,12 +7,12 @@ An iPhone + Android app for the congregation. It covers:
 | **Calendar synced with Google Calendar** | The server reads the church Google Calendar every 15 minutes (or when an admin taps *Sync Calendar Now*) and copies the events into the app. |
 | **Automatic event reminders** | When a new event appears, push reminders are scheduled for it at once (default: 1 day and 2 hours before; admins choose the defaults). If the event moves, its reminders move. If it is deleted, they are cancelled. |
 | **Extra reminders, like Google Calendar** | Members tap *Remind me* on any event (15 min … 1 week before). Admins can add extra reminders for **everyone invited** to an event. |
-| **Announcements** | Admins send push announcements **right now** or **scheduled**, once or **repeating** (daily/weekly/monthly). They also show on everyone's Home screen. Admins can add up to 4 photos (a flyer, a picture from the event); the first one also appears in the phone notification on most Android phones. |
+| **Announcements** | Admins send push announcements **right now** or **scheduled**, once or **repeating** (daily/weekly/monthly). They also show on everyone's Home screen. Admins and group leaders can add up to 4 photos (a flyer, a picture from the event); the first one also appears in the phone notification on most Android phones. |
 | **Phone sign-in** | Type your mobile number, get a 6-digit text, type it in (phones auto-fill it). No password. Email + password remains as a fallback. |
 | **Groups (segments)** | e.g. Music Ministry, Deacons. Announcements, events, reminders and chat rooms can target just those groups. Only admins and that group's leaders put people in groups. |
 | **Permissions** | New sign-ups wait for approval. Church-wide **admins**, per-group **leaders**, and **members**. See [Who can do what](#who-can-do-what). |
 | **Forum / chat rooms** | Admins create topic rooms (Prayer Requests, Fellowship, Bible Study…). Rooms can be open to all or private to a group, and either open for everyone to post or "leaders only" (announcement-style). |
-| **Photos & audio in chat** | Admins can attach up to 6 photos and/or audio files (choir rehearsals, sermon clips) to a message. Photos open full screen; audio plays in the app with a big Play button and 15-second skip. Photos are shrunk before upload so they're quick on slow connections. |
+| **Photos & audio in chat** | Admins and group leaders can attach up to 6 photos and/or audio files (choir rehearsals, sermon clips) to a message, in any room they can post in. Photos open full screen; audio plays in the app with a big Play button and 15-second skip. Photos are shrunk before upload so they're quick on slow connections. |
 | **Pinned messages** | Admins (and the room's group leaders) pin important messages to the top of a room from the message's ⋯ menu. The newest pin shows first; *Show all* lists the rest. |
 | **Sermons & live stream** | Past services come from the church YouTube channel automatically; *Watch Live* opens the current stream. Videos open in the YouTube app members already know. |
 | **Ask to join** | Members tap *Ask to Join* on a visible group; that group's leaders and the admins get a push and approve in *Me → Join Requests*. |
@@ -69,8 +69,8 @@ Enforced on the server by `firestore.rules` (the app only hides buttons people c
 | Post in a "leaders only" room | — | — | if it's their group's room | ✅ |
 | Delete own messages | — | ✅ | ✅ | ✅ |
 | Delete others' messages | — | — | in their group's rooms | ✅ |
-| Attach photos / audio to messages | — | — | — | ✅ |
-| Add photos to announcements | — | — | — | ✅ |
+| Attach photos / audio to messages | — | — | in any room they post in | ✅ |
+| Add photos to announcements | — | — | to their group | ✅ |
 | Pin / unpin messages in a room | — | — | in their group's rooms | ✅ |
 | Add/remove members of a group | — | — | their group only | any group |
 | Send announcements & event reminders | — | — | to their group only | to anyone |
@@ -161,7 +161,7 @@ functions require it. For a congregation-sized app the cost is typically $0–2/
    ```
    Before the first deploy, turn on **Storage** in the Firebase console (Build → Storage → Get started);
    it holds the photos and audio posted in chat rooms and the photos on announcements. `storage.rules` lets
-   only admins upload, and only people who can see a room (or announcement) can open its files. Deleting a
+   only admins and group leaders upload, and only people who can see a room (or announcement) can open its files. Deleting a
    message deletes its files; cancelling an announcement before it goes out deletes its photos.
    The YouTube channel id starts with `UC` (YouTube Studio → Settings → Channel → Advanced settings).
    Put the pastor's or office's phone number in `BOOTSTRAP_ADMINS`: they become admin the first time
@@ -230,7 +230,7 @@ cd app && npm run typecheck
   Switching later is possible; accounts are keyed by phone number either way.
 * **Chat notifications** — no push when someone posts in a room yet (easy to add as a Firestore trigger; would want a per-room mute).
 * **Moderation** — admins and authors can delete messages (⋯ button on the message); no reporting/blocking yet.
-* **Media** — only admins can upload for now (a small change in `firestore.rules` + `storage.rules` to allow group leaders too). A push notification's
+* **Media** — admins and group leaders upload; regular members can't (one more small rules change if you ever want that). A push notification's
   picture shows on most Android phones; showing it on iPhones needs a notification service extension added to the app build. No recording audio inside the app yet — record with the phone's voice memo app, then attach. Very long audio (over 200 MB) is refused.
 * **Announcement visibility** — group announcements only *show* on the Home screen for those groups, but any
   approved-or-waiting member could technically read them through the database. Use a private chat room for anything sensitive.

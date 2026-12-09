@@ -187,7 +187,7 @@ test('announcements: admins to anyone, leaders to their groups only, members nev
   await assertFails(addDoc(notes('leader'), note('admin', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
 });
 
-test('only admins attach photos to announcements, in that announcement\'s own folder', async () => {
+test('admins and leaders attach photos to announcements, in that announcement\'s own folder', async () => {
   const photo = (id) => [{ type: 'image', path: `announcements/${id}/1-flyer.jpg`, name: 'flyer.jpg', contentType: 'image/jpeg' }];
   const withPhoto = (uid, id, extra) => setDoc(doc(db(uid), `notifications/${id}`),
     note(uid, { kind: 'announcement', audience: { type: 'all' }, attachments: photo(id), mediaId: id, ...extra }));
@@ -195,9 +195,9 @@ test('only admins attach photos to announcements, in that announcement\'s own fo
   await assertFails(withPhoto('admin', 'n2', { mediaId: 'someoneElse' }));
   await assertFails(withPhoto('admin', 'n3', { kind: 'reminder' }));
   await assertFails(withPhoto('admin', 'n4', { attachments: [...photo('n4'), ...photo('n4'), ...photo('n4'), ...photo('n4'), ...photo('n4')] }));
-  await assertFails(withPhoto('leader', 'n5', { audience: { type: 'groups', groups: ['music'] } }));
-  // Leaders can still send their group a plain announcement.
-  await assertSucceeds(setDoc(doc(db('leader'), 'notifications/n6'), note('leader', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
+  await assertSucceeds(withPhoto('leader', 'n5', { audience: { type: 'groups', groups: ['music'] } }));
+  await assertFails(withPhoto('leader', 'n6', { audience: { type: 'all' } })); // still only to their own group
+  await assertFails(withPhoto('member', 'n7'));
 });
 
 test('anyone may set a reminder for themselves only', async () => {
@@ -314,10 +314,14 @@ test('new members of a group see its earlier announcements and events', async ()
 
 const photo = [{ type: 'image', path: 'channels/open/x/photo.jpg', name: 'photo.jpg', width: 800, height: 600 }];
 
-test('only admins attach photos or audio', async () => {
+test('admins and group leaders attach photos or audio, in any room they post in', async () => {
   await assertSucceeds(addDoc(collection(db('admin'), 'channels/open/messages'), msg('admin', { text: '', attachments: photo })));
+  await assertSucceeds(addDoc(collection(db('leader'), 'channels/music/messages'), msg('leader', { attachments: photo })));
+  await assertSucceeds(addDoc(collection(db('leader'), 'channels/open/messages'), msg('leader', { attachments: photo })));
+  await assertFails(addDoc(collection(db('leader'), 'channels/deacons/messages'), msg('leader', { attachments: photo }))); // not their room
+  await assertFails(addDoc(collection(db('leader'), 'channels/news/messages'), msg('leader', { attachments: photo }))); // church-wide "leaders only" room
   await assertFails(addDoc(collection(db('member'), 'channels/open/messages'), msg('member', { attachments: photo })));
-  await assertFails(addDoc(collection(db('leader'), 'channels/music/messages'), msg('leader', { attachments: photo })));
+  await assertFails(addDoc(collection(db('singer'), 'channels/music/messages'), msg('singer', { attachments: photo })));
   await assertFails(addDoc(collection(db('admin'), 'channels/open/messages'), msg('admin', { text: '' }))); // empty message
 });
 

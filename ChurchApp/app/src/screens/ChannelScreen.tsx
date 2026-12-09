@@ -44,7 +44,7 @@ export default function ChannelScreen({ route }: Props) {
   // Mirrors firestore.rules / storage.rules.
   const canPost = canSee && (channel?.postPolicy !== 'leaders' || isAdmin || leadsRoom);
   const canModerate = isAdmin || leadsRoom;
-  const canAttach = isAdmin;
+  const canAttach = isAdmin || ledGroups.length > 0;
 
   async function addFiles(pick: () => Promise<PendingFile[]>) {
     try {

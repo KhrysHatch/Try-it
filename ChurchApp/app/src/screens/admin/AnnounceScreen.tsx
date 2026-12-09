@@ -95,7 +95,7 @@ export default function AnnounceScreen({ navigation }: Props) {
       <Field label="Title" value={title} onChangeText={setTitle} placeholder="e.g. Choir rehearsal moved" maxLength={65} />
       <Field label="Message" value={body} onChangeText={setBody} multiline placeholder="What would you like to say?" maxLength={1000} />
 
-      {isAdmin && (
+      {(isAdmin || ledGroups.length > 0) && (
         <>
           <SectionTitle>Photos (optional)</SectionTitle>
           <PendingFiles files={photos} onChange={setPhotos} />

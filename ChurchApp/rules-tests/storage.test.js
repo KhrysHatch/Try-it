@@ -16,6 +16,9 @@ before(async () => {
     const d = ctx.firestore();
     await setDoc(doc(d, 'users/admin'), { role: 'admin', status: 'active', groups: [], leaderOf: [] });
     await setDoc(doc(d, 'users/deacon'), { role: 'member', status: 'active', groups: ['deacons'], leaderOf: [] });
+    await setDoc(doc(d, 'users/leader'), { role: 'member', status: 'active', groups: ['music'], leaderOf: ['music'] });
+    await setDoc(doc(d, 'channels/music'), { groups: ['music'] });
+    await setDoc(doc(d, 'channels/news'), { groups: [], postPolicy: 'leaders' });
     await setDoc(doc(d, 'users/member'), { role: 'member', status: 'active', groups: [], leaderOf: [] });
     await setDoc(doc(d, 'users/pending'), { role: 'member', status: 'pending', groups: [], leaderOf: [] });
     await setDoc(doc(d, 'channels/open'), { groups: [] });
@@ -36,6 +39,15 @@ after(() => env.cleanup());
 const st = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).storage();
 const bytes = new Uint8Array([1, 2, 3, 4]);
 
+test('group leaders upload in rooms they may post in', async () => {
+  const up = (path) => st('leader').ref(path).put(bytes, { contentType: 'image/jpeg' });
+  await assertSucceeds(up('channels/music/m5/practice.jpg'));
+  await assertSucceeds(up('channels/open/m5/picnic.jpg'));
+  await assertFails(up('channels/deacons/m5/x.jpg'));
+  await assertFails(up('channels/news/m5/x.jpg'));
+  await assertSucceeds(up('announcements/fromLeader/1-flyer.jpg'));
+});
+
 test('only admins upload, and only photos or audio', async () => {
   await assertSucceeds(st('admin').ref('channels/open/m3/flyer.jpg').put(bytes, { contentType: 'image/jpeg' }));
   await assertSucceeds(st('admin').ref('channels/open/m3/sermon.m4a').put(bytes, { contentType: 'audio/mp4' }));
@@ -52,7 +64,7 @@ test('files in private rooms are only viewable by that room’s members', async 
   await assertFails(st(null).ref('channels/open/m2/hymn.mp3').getMetadata());
 });
 
-test('announcement photos: admins upload photos only', async () => {
+test('announcement photos: admins (and leaders) upload photos only', async () => {
   await assertSucceeds(st('admin').ref('announcements/new/1-flyer.jpg').put(bytes, { contentType: 'image/jpeg' }));
   await assertFails(st('admin').ref('announcements/new/2-song.mp3').put(bytes, { contentType: 'audio/mpeg' }));
   await assertFails(st('deacon').ref('announcements/new/1-flyer.jpg').put(bytes, { contentType: 'image/jpeg' }));
