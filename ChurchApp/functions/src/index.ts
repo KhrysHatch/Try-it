@@ -43,4 +43,4 @@ export { onGroupWritten, onChannelWritten } from './visibility.js';
 // Requests to join a group.
 export { onJoinRequestWritten } from './joinRequests.js';
 // Photos/audio in chat.
-export { onMessageDeleted } from './media.js';
+export { onAnnouncementCancelled, onMessageDeleted } from './media.js';

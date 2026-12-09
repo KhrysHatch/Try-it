@@ -75,6 +75,10 @@ export interface ScheduledNotification {
   auto?: boolean;
   sentAt?: Timestamp;
   recipientCount?: number;
+  /** Announcements only: photos (admins only), stored under announcements/{mediaId}/. */
+  attachments?: Attachment[];
+  /** Storage folder of the photos; repeats of one announcement share it. */
+  mediaId?: string;
 }
 
 export interface Channel {

@@ -11,6 +11,7 @@ import { useMyRequests } from '../services/joinRequests';
 import type { RootStackParamList } from '../navigation';
 import type { ScheduledNotification } from '../types';
 import JoinButton from './JoinButton';
+import Attachments from '../components/Attachments';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Group'>;
 
@@ -85,6 +86,7 @@ export default function GroupScreen({ route }: Props) {
               <Card key={a.id}>
                 <AppText bold>{a.title}</AppText>
                 <AppText>{a.body}</AppText>
+                {a.attachments?.length ? <Attachments items={a.attachments} /> : null}
                 {a.sentAt && (
                   <AppText variant="caption" color={colors.muted}>
                     {formatDateTime(a.sentAt.toDate())}

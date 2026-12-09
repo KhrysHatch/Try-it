@@ -1,4 +1,6 @@
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
+import { randomUUID } from 'node:crypto';
+import { getStorage } from 'firebase-admin/storage';
 import { DocumentSnapshot, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { db } from './config.js';
@@ -67,6 +69,7 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
     }
   }
 
+  const image = await firstPhotoUrl(n.attachments);
   const messages: ExpoPushMessage[] = [...tokenOwner.keys()].map((to) => ({
     to,
     title: n.title,
@@ -75,6 +78,8 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
     priority: 'high',
     channelId: 'default',
     data: { notificationId: doc.id, ...(n.eventId ? { eventId: n.eventId } : {}) },
+    // Shown as a picture in the notification on most Android phones.
+    ...(image ? { richContent: { image }, mutableContent: true } : {}),
   }));
 
   for (const chunk of expo.chunkPushNotifications(messages)) {
@@ -89,6 +94,30 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
     });
   }
   return messages.length;
+}
+
+/**
+ * A link to the announcement's first photo for the phone notification (none if anything goes wrong).
+ * Uses the file's download token, the same kind of link the app itself uses.
+ */
+export async function firstPhotoUrl(attachments: { type: string; path: string }[] | undefined) {
+  const photo = attachments?.find((a) => a.type === 'image');
+  if (!photo) return undefined;
+  try {
+    const file = getStorage().bucket().file(photo.path);
+    const [meta] = await file.getMetadata();
+    let token = String(meta.metadata?.firebaseStorageDownloadTokens ?? '').split(',')[0];
+    if (!token) {
+      token = randomUUID();
+      await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+    }
+    const emulator = process.env.FIREBASE_STORAGE_EMULATOR_HOST || process.env.STORAGE_EMULATOR_HOST;
+    const base = emulator ? (emulator.startsWith('http') ? emulator : `http://${emulator}`) : 'https://firebasestorage.googleapis.com';
+    return `${base}/v0/b/${file.bucket.name}/o/${encodeURIComponent(photo.path)}?alt=media&token=${token}`;
+  } catch (err) {
+    logger.warn('No photo link for notification', { path: photo.path, err });
+    return undefined;
+  }
 }
 
 async function resolveRecipients(a: Audience): Promise<DocumentSnapshot[]> {
@@ -118,6 +147,7 @@ async function afterSend(doc: DocumentSnapshot) {
       title: n.title,
       body: n.body,
       audience: n.audience,
+      ...(n.attachments ? { attachments: n.attachments, mediaId: n.mediaId } : {}),
       groups,
       hidden: isHidden(groups, await unlistedGroupIds()),
       sentAt: FieldValue.serverTimestamp(),

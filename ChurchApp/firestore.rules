@@ -126,7 +126,11 @@ service cloud.firestore {
         return n.createdBy == request.auth.uid && n.status == 'scheduled'
           && n.kind in ['reminder', 'announcement']
           && n.title is string && n.title.size() <= 100
-          && n.body is string && n.body.size() <= 1000;
+          && n.body is string && n.body.size() <= 1000
+          // Photos: admins only, announcements only, up to 4, stored in this notification's folder.
+          && (!('attachments' in n) || (isAdmin() && n.kind == 'announcement'
+              && n.attachments is list && n.attachments.size() >= 1 && n.attachments.size() <= 4
+              && n.mediaId == id));
       }
       allow read: if isAdmin() || (signedIn() && resource.data.createdBy == request.auth.uid);
       allow create: if valid() && (

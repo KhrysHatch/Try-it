@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Photos and audio attached to chat messages.
+// Photos and audio attached to chat messages, and photos on announcements.
 //   Upload: admins only (images up to 15 MB, audio up to 200 MB).
 //   View/play: the same people who can read that room (see firestore.rules).
 //   Files are removed by the server when their message is deleted.
@@ -20,6 +20,23 @@ service firebase.storage {
       allow create: if isAdmin() && canSee(channelId)
         && ((request.resource.contentType.matches('image/.*') && request.resource.size < 15 * 1024 * 1024)
             || (request.resource.contentType.matches('audio/.*') && request.resource.size < 200 * 1024 * 1024));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    // Photos on announcements. The folder is named after the first announcement of a
+    // series (repeats reuse it), so viewing follows that announcement's visibility.
+    function canSeeAnnouncement(mediaId) {
+      let path = /databases/(default)/documents/announcements/$(mediaId);
+      let a = firestore.get(path).data;
+      return request.auth != null && me().status != 'suspended' && firestore.exists(path)
+        && (a.hidden == false
+            || (isActive() && (me().get('groups', []).hasAny(a.groups) || me().get('leaderOf', []).hasAny(a.groups))));
+    }
+    match /announcements/{mediaId}/{fileName} {
+      // Admins also see photos of announcements still waiting to go out.
+      allow read: if isAdmin() || canSeeAnnouncement(mediaId);
+      allow create: if isAdmin() && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 15 * 1024 * 1024;
       allow update: if false;
       allow delete: if isAdmin();
     }

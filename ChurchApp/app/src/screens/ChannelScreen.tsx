@@ -14,6 +14,7 @@ import { useAuth } from '../services/auth';
 import { useCollection, useDoc, useMessages } from '../services/data';
 import { formatDateTime } from '../services/format';
 import { pickAudio, pickPhotos, PendingFile, uploadAttachments } from '../services/media';
+import PendingFiles from '../components/PendingFiles';
 import type { RootStackParamList } from '../navigation';
 import type { Channel, Message } from '../types';
 
@@ -62,7 +63,7 @@ export default function ChannelScreen({ route }: Props) {
       let attachments;
       if (files.length) {
         setProgress(0);
-        attachments = await uploadAttachments(channelId, ref.id, files, setProgress);
+        attachments = await uploadAttachments(`channels/${channelId}/${ref.id}`, files, setProgress);
       }
       await setDoc(ref, {
         text: body,
@@ -211,29 +212,7 @@ export default function ChannelScreen({ route }: Props) {
         </View>
       ) : (
         <View style={{ borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 10 }}>
-          {files.length > 0 && (
-            <ScrollView horizontal style={{ marginBottom: 8 }} contentContainerStyle={{ gap: 8 }}>
-              {files.map((f, i) => (
-                <View key={`${f.uri}-${i}`} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 6, alignItems: 'center', width: 110 }}>
-                  {f.type === 'image' ? (
-                    <Image source={{ uri: f.uri }} style={{ width: 96, height: 72, borderRadius: 6 }} />
-                  ) : (
-                    <View style={{ width: 96, height: 72, alignItems: 'center', justifyContent: 'center' }}>
-                      <Ionicons name="musical-notes" size={34} color={colors.primary} />
-                      <AppText variant="caption" numberOfLines={1}>{f.name}</AppText>
-                    </View>
-                  )}
-                  <Pressable
-                    onPress={() => setFiles(files.filter((_, j) => j !== i))}
-                    accessibilityLabel={`Remove ${f.name}`}
-                    style={{ marginTop: 4, padding: 4 }}
-                  >
-                    <AppText bold color={colors.danger}>Remove</AppText>
-                  </Pressable>
-                </View>
-              ))}
-            </ScrollView>
-          )}
+          <PendingFiles files={files} onChange={setFiles} />
           {progress !== null && (
             <AppText bold color={colors.primary} style={{ marginBottom: 6 }}>
               Uploading… {Math.round(progress * 100)}%

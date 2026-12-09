@@ -9,6 +9,7 @@ import { isForMe, useRecentAnnouncements, useUpcomingEvents, useVideos } from '.
 import { useAuth } from '../services/auth';
 import { formatDateTime, formatEventWhen } from '../services/format';
 import type { RootStackParamList } from '../navigation';
+import Attachments from '../components/Attachments';
 
 export default function HomeScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -64,6 +65,7 @@ export default function HomeScreen() {
           <Card key={a.id} style={{ backgroundColor: colors.highlight }}>
             <AppText bold>{a.title}</AppText>
             <AppText style={{ marginTop: 4 }}>{a.body}</AppText>
+            {a.attachments?.length ? <Attachments items={a.attachments} /> : null}
             {a.sentAt && (
               <AppText variant="caption" color={colors.muted} style={{ marginTop: 6 }}>
                 {formatDateTime(a.sentAt.toDate())}

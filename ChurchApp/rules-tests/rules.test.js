@@ -187,6 +187,19 @@ test('announcements: admins to anyone, leaders to their groups only, members nev
   await assertFails(addDoc(notes('leader'), note('admin', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
 });
 
+test('only admins attach photos to announcements, in that announcement\'s own folder', async () => {
+  const photo = (id) => [{ type: 'image', path: `announcements/${id}/1-flyer.jpg`, name: 'flyer.jpg', contentType: 'image/jpeg' }];
+  const withPhoto = (uid, id, extra) => setDoc(doc(db(uid), `notifications/${id}`),
+    note(uid, { kind: 'announcement', audience: { type: 'all' }, attachments: photo(id), mediaId: id, ...extra }));
+  await assertSucceeds(withPhoto('admin', 'n1'));
+  await assertFails(withPhoto('admin', 'n2', { mediaId: 'someoneElse' }));
+  await assertFails(withPhoto('admin', 'n3', { kind: 'reminder' }));
+  await assertFails(withPhoto('admin', 'n4', { attachments: [...photo('n4'), ...photo('n4'), ...photo('n4'), ...photo('n4'), ...photo('n4')] }));
+  await assertFails(withPhoto('leader', 'n5', { audience: { type: 'groups', groups: ['music'] } }));
+  // Leaders can still send their group a plain announcement.
+  await assertSucceeds(setDoc(doc(db('leader'), 'notifications/n6'), note('leader', { kind: 'announcement', audience: { type: 'groups', groups: ['music'] } })));
+});
+
 test('anyone may set a reminder for themselves only', async () => {
   const notes = (uid) => collection(db(uid), 'notifications');
   await assertSucceeds(addDoc(notes('pending'), note('pending', { kind: 'reminder', audience: { type: 'users', uids: ['pending'] }, eventId: 'e1' })));

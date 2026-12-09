@@ -57,12 +57,11 @@ export async function pickAudio(): Promise<PendingFile[]> {
 const safeName = (name: string) => name.replace(/[^\w.\- ]+/g, '').trim().slice(0, 80) || 'file';
 
 /**
- * Upload files for one message to channels/{channelId}/{messageId}/…
- * (storage.rules: admins only; readable by whoever can read the room).
+ * Upload files into a folder: `channels/{channelId}/{messageId}` for chat,
+ * `announcements/{mediaId}` for announcements (storage.rules: admins only).
  */
 export async function uploadAttachments(
-  channelId: string,
-  messageId: string,
+  folder: string,
   files: PendingFile[],
   onProgress: (fraction: number) => void,
 ): Promise<Attachment[]> {
@@ -71,7 +70,7 @@ export async function uploadAttachments(
   const done = new Array(files.length).fill(0);
   return Promise.all(
     files.map(async (f, i) => {
-      const path = `channels/${channelId}/${messageId}/${i + 1}-${safeName(f.name)}`;
+      const path = `${folder}/${i + 1}-${safeName(f.name)}`;
       const task = uploadBytesResumable(ref(storage, path), blobs[i], { contentType: f.contentType });
       task.on('state_changed', (s) => {
         done[i] = s.bytesTransferred;

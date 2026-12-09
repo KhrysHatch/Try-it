@@ -7,7 +7,7 @@ An iPhone + Android app for the congregation. It covers:
 | **Calendar synced with Google Calendar** | The server reads the church Google Calendar every 15 minutes (or when an admin taps *Sync Calendar Now*) and copies the events into the app. |
 | **Automatic event reminders** | When a new event appears, push reminders are scheduled for it at once (default: 1 day and 2 hours before; admins choose the defaults). If the event moves, its reminders move. If it is deleted, they are cancelled. |
 | **Extra reminders, like Google Calendar** | Members tap *Remind me* on any event (15 min … 1 week before). Admins can add extra reminders for **everyone invited** to an event. |
-| **Announcements** | Admins send push announcements **right now** or **scheduled**, once or **repeating** (daily/weekly/monthly). They also show on everyone's Home screen. |
+| **Announcements** | Admins send push announcements **right now** or **scheduled**, once or **repeating** (daily/weekly/monthly). They also show on everyone's Home screen. Admins can add up to 4 photos (a flyer, a picture from the event); the first one also appears in the phone notification on most Android phones. |
 | **Phone sign-in** | Type your mobile number, get a 6-digit text, type it in (phones auto-fill it). No password. Email + password remains as a fallback. |
 | **Groups (segments)** | e.g. Music Ministry, Deacons. Announcements, events, reminders and chat rooms can target just those groups. Only admins and that group's leaders put people in groups. |
 | **Permissions** | New sign-ups wait for approval. Church-wide **admins**, per-group **leaders**, and **members**. See [Who can do what](#who-can-do-what). |
@@ -70,6 +70,7 @@ Enforced on the server by `firestore.rules` (the app only hides buttons people c
 | Delete own messages | — | ✅ | ✅ | ✅ |
 | Delete others' messages | — | — | in their group's rooms | ✅ |
 | Attach photos / audio to messages | — | — | — | ✅ |
+| Add photos to announcements | — | — | — | ✅ |
 | Pin / unpin messages in a room | — | — | in their group's rooms | ✅ |
 | Add/remove members of a group | — | — | their group only | any group |
 | Send announcements & event reminders | — | — | to their group only | to anyone |
@@ -159,8 +160,9 @@ functions require it. For a congregation-sized app the cost is typically $0–2/
    firebase deploy --only firestore,functions,storage
    ```
    Before the first deploy, turn on **Storage** in the Firebase console (Build → Storage → Get started);
-   it holds the photos and audio posted in chat rooms. `storage.rules` lets only admins upload, and only
-   people who can see a room can open its files. Deleting a message deletes its files.
+   it holds the photos and audio posted in chat rooms and the photos on announcements. `storage.rules` lets
+   only admins upload, and only people who can see a room (or announcement) can open its files. Deleting a
+   message deletes its files; cancelling an announcement before it goes out deletes its photos.
    The YouTube channel id starts with `UC` (YouTube Studio → Settings → Channel → Advanced settings).
    Put the pastor's or office's phone number in `BOOTSTRAP_ADMINS`: they become admin the first time
    they sign in, and approve everyone else from the app.
@@ -193,8 +195,8 @@ for the sign-in functions, so only your real app can ask for text codes.
 ```sh
 cd functions && npm test         # calendar description parsing, repeats, YouTube feed, phone numbers
 cd rules-tests && npm install
-npm test                         # who-can-do-what: 33 permission checks in the Firestore + Storage emulators (needs Java)
-npm run test:e2e                 # phone sign-in, hidden-group switching, media cleanup end to end (no texts sent)
+npm test                         # who-can-do-what: 36 permission checks in the Firestore + Storage emulators (needs Java)
+npm run test:e2e                 # phone sign-in, hidden-group switching, photos/audio end to end (no texts sent)
 ```
 
 To try the whole thing locally (website + test data, no real texts):
@@ -228,7 +230,8 @@ cd app && npm run typecheck
   Switching later is possible; accounts are keyed by phone number either way.
 * **Chat notifications** — no push when someone posts in a room yet (easy to add as a Firestore trigger; would want a per-room mute).
 * **Moderation** — admins and authors can delete messages (⋯ button on the message); no reporting/blocking yet.
-* **Media** — only admins can upload for now (one line in `firestore.rules` + `storage.rules` to allow group leaders too). No recording audio inside the app yet — record with the phone's voice memo app, then attach. Announcements can't carry photos yet. Very long audio (over 200 MB) is refused.
+* **Media** — only admins can upload for now (a small change in `firestore.rules` + `storage.rules` to allow group leaders too). A push notification's
+  picture shows on most Android phones; showing it on iPhones needs a notification service extension added to the app build. No recording audio inside the app yet — record with the phone's voice memo app, then attach. Very long audio (over 200 MB) is refused.
 * **Announcement visibility** — group announcements only *show* on the Home screen for those groups, but any
   approved-or-waiting member could technically read them through the database. Use a private chat room for anything sensitive.
 * **Leaving a group** — members can't leave a group themselves (by design); an admin or the group's leader removes them.

@@ -50,6 +50,7 @@ export default function ScheduledScreen() {
           </AppText>
           <AppText bold>{n.title}</AppText>
           <AppText>{n.body}</AppText>
+          {n.attachments?.length ? <AppText color={colors.muted}>📷 {n.attachments.length} photo{n.attachments.length > 1 ? 's' : ''}</AppText> : null}
           <AppText variant="caption" color={colors.muted}>
             To {audience(n)} · {formatDateTime((n.sentAt ?? n.sendAt).toDate())}
             {n.recipientCount != null ? ` · ${n.recipientCount} phones` : ''}

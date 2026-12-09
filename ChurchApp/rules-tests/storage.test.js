@@ -20,8 +20,14 @@ before(async () => {
     await setDoc(doc(d, 'users/pending'), { role: 'member', status: 'pending', groups: [], leaderOf: [] });
     await setDoc(doc(d, 'channels/open'), { groups: [] });
     await setDoc(doc(d, 'channels/deacons'), { groups: ['deacons'] });
+    await setDoc(doc(d, 'users/banned'), { role: 'member', status: 'suspended', groups: [], leaderOf: [] });
+    await setDoc(doc(d, 'announcements/a1'), { hidden: false, groups: [] });
+    await setDoc(doc(d, 'announcements/a2'), { hidden: true, groups: ['deacons'] });
     const s = ctx.storage();
     await s.ref('channels/deacons/m1/agenda.jpg').put(new Uint8Array([1, 2, 3]), { contentType: 'image/jpeg' });
+    for (const id of ['a1', 'a2', 'later']) {
+      await s.ref(`announcements/${id}/1-flyer.jpg`).put(new Uint8Array([1, 2, 3]), { contentType: 'image/jpeg' });
+    }
     await s.ref('channels/open/m2/hymn.mp3').put(new Uint8Array([1, 2, 3]), { contentType: 'audio/mpeg' });
   });
 });
@@ -44,4 +50,22 @@ test('files in private rooms are only viewable by that room’s members', async 
   await assertSucceeds(st('member').ref('channels/open/m2/hymn.mp3').getMetadata());
   await assertFails(st('pending').ref('channels/open/m2/hymn.mp3').getMetadata());
   await assertFails(st(null).ref('channels/open/m2/hymn.mp3').getMetadata());
+});
+
+test('announcement photos: admins upload photos only', async () => {
+  await assertSucceeds(st('admin').ref('announcements/new/1-flyer.jpg').put(bytes, { contentType: 'image/jpeg' }));
+  await assertFails(st('admin').ref('announcements/new/2-song.mp3').put(bytes, { contentType: 'audio/mpeg' }));
+  await assertFails(st('deacon').ref('announcements/new/1-flyer.jpg').put(bytes, { contentType: 'image/jpeg' }));
+});
+
+test('announcement photos are seen by whoever can read the announcement', async () => {
+  const see = (uid, id) => st(uid).ref(`announcements/${id}/1-flyer.jpg`).getMetadata();
+  await assertSucceeds(see('member', 'a1'));
+  await assertSucceeds(see('pending', 'a1')); // waiting members see church-wide announcements too
+  await assertFails(see('banned', 'a1'));
+  await assertFails(see(null, 'a1'));
+  await assertSucceeds(see('deacon', 'a2')); // hidden group: its members only
+  await assertFails(see('member', 'a2'));
+  await assertFails(see('member', 'later')); // not sent yet
+  await assertSucceeds(see('admin', 'later'));
 });
