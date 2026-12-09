@@ -1,6 +1,8 @@
 // ─── Church settings: edit these for your church ───────────────────────────
 export const CHURCH = {
-  name: 'Our Church',
+  name: 'St. Luke Worship & Word Church',
+  /** Short name for tight spaces (the phone's home screen shows about 12 letters under the icon). */
+  shortName: 'St. Luke',
   /** Shown on the Home screen under the church name. */
   tagline: 'Welcome home. We are glad you are here.',
   /** Your YouTube channel page (handle URL is fine). */

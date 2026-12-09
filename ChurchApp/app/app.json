@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Our Church",
+    "name": "St. Luke",
     "slug": "church-app",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -36,7 +36,9 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "name": "St. Luke Worship & Word Church",
+      "shortName": "St. Luke"
     }
   }
 }

@@ -1,4 +1,4 @@
-# Church App — first pass
+# St. Luke Worship & Word Church — church app (first pass)
 
 An iPhone + Android app for the congregation. It covers:
 
