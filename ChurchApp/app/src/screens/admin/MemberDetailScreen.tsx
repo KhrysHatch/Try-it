@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React from 'react';
-import { Alert } from 'react-native';
+
 import { arrayRemove, arrayUnion, doc, updateDoc } from 'firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { db } from '../../firebase';
@@ -32,9 +33,9 @@ export default function MemberDetailScreen({ route }: Props) {
   const leads = (id: string) => member.leaderOf?.includes(id) ?? false;
 
   function confirm(title: string, body: string, action: () => Promise<void>) {
-    Alert.alert(title, body, [
+    showAlert(title, body, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Yes', onPress: () => action().catch((e) => Alert.alert('Not allowed', e?.message ?? '')) },
+      { text: 'Yes', onPress: () => action().catch((e) => showAlert('Not allowed', e?.message ?? '')) },
     ]);
   }
 
@@ -91,7 +92,7 @@ export default function MemberDetailScreen({ route }: Props) {
                 value={inGroup(g.id)}
                 onChange={(on) =>
                   updateDoc(ref, { groups: on ? arrayUnion(g.id) : arrayRemove(g.id) }).catch((e) =>
-                    Alert.alert('Not allowed', e?.message ?? ''),
+                    showAlert('Not allowed', e?.message ?? ''),
                   )
                 }
               />

@@ -40,3 +40,5 @@ export { startPhoneSignIn, finishPhoneSignIn } from './phoneAuth.js';
 export { onUserCreated } from './users.js';
 // Hidden (unlisted) groups.
 export { onGroupWritten, onChannelWritten } from './visibility.js';
+// Requests to join a group.
+export { onJoinRequestWritten } from './joinRequests.js';

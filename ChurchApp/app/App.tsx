@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +30,9 @@ import GroupsScreen from './src/screens/admin/GroupsScreen';
 import MembersScreen from './src/screens/admin/MembersScreen';
 import MemberDetailScreen from './src/screens/admin/MemberDetailScreen';
 import NewChannelScreen from './src/screens/admin/NewChannelScreen';
+import GroupScreen from './src/screens/GroupScreen';
+import JoinRequestsScreen from './src/screens/admin/JoinRequestsScreen';
+import PreviewBanner from './src/components/PreviewBanner';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator();
@@ -76,6 +80,7 @@ function Root() {
 
   // Tapping a reminder opens that event; tapping an announcement opens Home.
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     const open = (data: Record<string, unknown> | undefined) => {
       if (!navigationRef.isReady()) return;
       if (typeof data?.eventId === 'string') navigationRef.navigate('EventDetail', { eventId: data.eventId });
@@ -93,17 +98,37 @@ function Root() {
   if (profile && !profile.displayName) return <NameScreen />;
 
   return (
+    <View style={{ flex: 1 }}>
+    <PreviewBanner />
     <Stack.Navigator
-      screenOptions={{
+      screenOptions={({ navigation }) => ({
         headerTitleStyle: { fontSize: headerSize, fontWeight: '700' },
         headerTintColor: colors.primary,
         headerBackTitle: 'Back', // always show the word "Back", not just an arrow
         headerStyle: { backgroundColor: colors.background },
-      }}
+        // The web header shows only an arrow by default; give it the word too.
+        ...(Platform.OS === 'web'
+          ? {
+              headerLeft: ({ canGoBack }: { canGoBack?: boolean }) =>
+                canGoBack ? (
+                  <Pressable
+                    onPress={() => navigation.goBack()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 12, paddingRight: 16 }}
+                  >
+                    <Ionicons name="chevron-back" size={headerSize + 4} color={colors.primary} />
+                    <Text style={{ color: colors.primary, fontSize: headerSize - 2, fontWeight: '700' }}>Back</Text>
+                  </Pressable>
+                ) : null,
+            }
+          : {}),
+      })}
     >
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
       <Stack.Screen name="Channel" component={ChannelScreen} options={({ route }) => ({ title: route.params.name })} />
+      <Stack.Screen name="Group" component={GroupScreen} options={{ title: 'Group' }} />
       {(isAdmin || isLeader) && (
         // Leaders get these screens too, but each one only offers what firestore.rules allows them.
         <Stack.Group>
@@ -111,6 +136,7 @@ function Root() {
           <Stack.Screen name="Scheduled" component={ScheduledScreen} options={{ title: 'Notifications' }} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: 'Members' }} />
           <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
+          <Stack.Screen name="JoinRequests" component={JoinRequestsScreen} options={{ title: 'Join Requests' }} />
         </Stack.Group>
       )}
       {isAdmin && (
@@ -121,11 +147,25 @@ function Root() {
         </Stack.Group>
       )}
     </Stack.Navigator>
+    </View>
+  );
+}
+
+/** On a computer screen, keep the app a comfortable reading width in the middle. */
+function WebFrame({ children }: { children: React.ReactNode }) {
+  if (Platform.OS !== 'web') return <>{children}</>;
+  return (
+    <View style={{ flex: 1, backgroundColor: '#E9E4DA', alignItems: 'center' }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 820, backgroundColor: colors.background, boxShadow: '0 0 24px rgba(0,0,0,0.12)' }}>
+        {children}
+      </View>
+    </View>
   );
 }
 
 export default function App() {
   return (
+    <WebFrame>
     <SafeAreaProvider>
       <TextScaleProvider>
         <AuthProvider>
@@ -136,5 +176,6 @@ export default function App() {
         </AuthProvider>
       </TextScaleProvider>
     </SafeAreaProvider>
+    </WebFrame>
   );
 }

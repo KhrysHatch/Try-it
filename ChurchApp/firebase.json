@@ -25,5 +25,32 @@
     "ui": {
       "enabled": false
     }
+  },
+  "hosting": {
+    "public": "app/dist",
+    "predeploy": [
+      "npm --prefix app run build:web"
+    ],
+    "ignore": [
+      "firebase.json",
+      "**/.*"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "/_expo/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      }
+    ]
   }
 }

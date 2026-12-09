@@ -15,12 +15,20 @@
     "plugins": [
       [
         "expo-notifications",
-        { "color": "#1F3A5F" }
+        {
+          "color": "#1F3A5F"
+        }
       ],
       "@react-native-community/datetimepicker"
     ],
     "extra": {
-      "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
+      "eas": {
+        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
     }
   }
 }

@@ -1,5 +1,6 @@
+import { showAlert } from '../services/dialog';
 import React, { useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { Ionicons } from '@expo/vector-icons';
 import { useHeaderHeight } from '@react-navigation/elements';
@@ -51,13 +52,13 @@ export default function ChannelScreen({ route }: Props) {
       }).catch(() => {});
     } catch (e: any) {
       setText(body);
-      Alert.alert('Message not sent', e?.message ?? 'Please try again.');
+      showAlert('Message not sent', e?.message ?? 'Please try again.');
     }
   }
 
   function onLongPress(m: Message) {
     if (m.uid !== user?.uid && !canModerate) return;
-    Alert.alert('Delete this message?', m.text, [
+    showAlert('Delete this message?', m.text, [
       { text: 'Keep it', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => deleteDoc(doc(db, 'channels', channelId, 'messages', m.id)) },
     ]);

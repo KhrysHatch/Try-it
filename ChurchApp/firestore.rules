@@ -175,6 +175,45 @@ service cloud.firestore {
       }
     }
 
+    // ── Requests to join a group ──
+    // Members ask to join a *visible* group; that group's leaders or an admin decide.
+    // Document id is "<groupId>_<uid>", so there is at most one request per person per group.
+    match /joinRequests/{requestId} {
+      function group(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+      function canDecide(gid) { return isAdmin() || (isActive() && gid in myLedGroups()); }
+      function notAlreadyIn(gid) { return !(gid in me().get('groups', [])); }
+
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin()
+        || (isActive() && resource.data.groupId in me().leaderOf));
+
+      allow create: if isActive()
+        && requestId == request.resource.data.groupId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'groupId', 'groupName', 'displayName', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName == me().displayName
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && group(request.resource.data.groupId).visibility == 'listed'
+        && notAlreadyIn(request.resource.data.groupId);
+
+      allow update: if
+        // The member: withdraw a pending request, or ask again after withdrawing / after being removed.
+        (isActive() && resource.data.uid == request.auth.uid
+          && changed().hasOnly(['status', 'createdAt'])
+          && ((resource.data.status == 'pending' && request.resource.data.status == 'cancelled')
+              || (resource.data.status in ['cancelled', 'approved'] && request.resource.data.status == 'pending'
+                  && request.resource.data.createdAt == request.time
+                  && notAlreadyIn(resource.data.groupId))))
+        // The group's leaders or an admin: approve or decline (a declined request can still be approved later).
+        || (canDecide(resource.data.groupId) && resource.data.status in ['pending', 'declined']
+          && changed().hasOnly(['status', 'decidedBy', 'decidedAt'])
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.decidedAt == request.time);
+
+      allow delete: if isAdmin();
+    }
+
     // phoneSignInAttempts and anything else: server only (no rule = no access).
   }
 }

@@ -1,5 +1,6 @@
+import { showAlert } from '../services/dialog';
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { KeyboardAvoidingView, Platform } from 'react-native';
 import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -27,7 +28,7 @@ export default function LoginScreen() {
 
   async function sendCode() {
     if (phone.replace(/\D/g, '').length < 10) {
-      Alert.alert('Almost there', 'Please type your full mobile number, including the area code.');
+      showAlert('Almost there', 'Please type your full mobile number, including the area code.');
       return;
     }
     setBusy(true);
@@ -36,7 +37,7 @@ export default function LoginScreen() {
       setCode('');
       setStep('code');
     } catch (e: any) {
-      Alert.alert('We couldn’t send the text', e?.message ?? 'Please try again.');
+      showAlert('We couldn’t send the text', e?.message ?? 'Please try again.');
     } finally {
       setBusy(false);
     }
@@ -44,7 +45,7 @@ export default function LoginScreen() {
 
   async function checkCode() {
     if (code.replace(/\D/g, '').length < 6) {
-      Alert.alert('Almost there', 'Please type the 6-digit code from the text message.');
+      showAlert('Almost there', 'Please type the 6-digit code from the text message.');
       return;
     }
     setBusy(true);
@@ -55,7 +56,7 @@ export default function LoginScreen() {
       )({ phone, code });
       await signInWithCustomToken(auth, res.data.token);
     } catch (e: any) {
-      Alert.alert('That didn’t work', e?.message ?? 'Please try again.');
+      showAlert('That didn’t work', e?.message ?? 'Please try again.');
     } finally {
       setBusy(false);
     }
@@ -131,7 +132,7 @@ function EmailSignIn({ onBack }: { onBack: () => void }) {
 
   async function submit() {
     if (!email.trim() || !password) {
-      Alert.alert('Almost there', 'Please type your email and password.');
+      showAlert('Almost there', 'Please type your email and password.');
       return;
     }
     setBusy(true);
@@ -144,7 +145,7 @@ function EmailSignIn({ onBack }: { onBack: () => void }) {
         await updateProfile(cred.user, { displayName: name.trim() });
       }
     } catch (e: any) {
-      Alert.alert('That didn’t work', friendlyError(e));
+      showAlert('That didn’t work', friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -152,11 +153,11 @@ function EmailSignIn({ onBack }: { onBack: () => void }) {
 
   async function forgot() {
     if (!email.trim()) {
-      Alert.alert('Type your email first', 'Then tap “Forgot password” again and we will email you a link.');
+      showAlert('Type your email first', 'Then tap “Forgot password” again and we will email you a link.');
       return;
     }
     await sendPasswordResetEmail(auth, email.trim()).catch(() => {});
-    Alert.alert('Check your email', 'If that address has an account, a reset link is on its way.');
+    showAlert('Check your email', 'If that address has an account, a reset link is on its way.');
   }
 
   return (

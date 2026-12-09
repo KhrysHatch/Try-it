@@ -11,6 +11,8 @@ export type RootStackParamList = {
   Members: undefined;
   MemberDetail: { uid: string };
   NewChannel: undefined;
+  Group: { groupId: string };
+  JoinRequests: undefined;
 };
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();

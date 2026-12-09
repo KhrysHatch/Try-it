@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { doc, orderBy, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { colors } from '../../theme';
@@ -59,7 +60,7 @@ export default function ScheduledScreen() {
                 variant="secondary"
                 label="Cancel this"
                 onPress={() =>
-                  Alert.alert('Cancel this notification?', n.title, [
+                  showAlert('Cancel this notification?', n.title, [
                     { text: 'Keep it', style: 'cancel' },
                     { text: 'Cancel it', style: 'destructive', onPress: () => updateDoc(doc(db, 'notifications', n.id), { status: 'cancelled' }) },
                   ])

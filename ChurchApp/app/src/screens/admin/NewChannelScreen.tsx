@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { db } from '../../firebase';
@@ -18,8 +19,8 @@ export default function NewChannelScreen({ navigation }: Props) {
   const [postPolicy, setPostPolicy] = useState<'everyone' | 'leaders'>('everyone');
 
   async function create() {
-    if (!name.trim()) return Alert.alert('Name needed', 'e.g. “Prayer Requests” or “Fellowship & Fun”.');
-    if (groups !== null && groups.length === 0) return Alert.alert('Who can join?', 'Pick at least one group.');
+    if (!name.trim()) return showAlert('Name needed', 'e.g. “Prayer Requests” or “Fellowship & Fun”.');
+    if (groups !== null && groups.length === 0) return showAlert('Who can join?', 'Pick at least one group.');
     await addDoc(collection(db, 'channels'), {
       name: name.trim(),
       description: description.trim(),

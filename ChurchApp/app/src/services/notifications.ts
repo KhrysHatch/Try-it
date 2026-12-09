@@ -6,7 +6,7 @@ import { arrayUnion, doc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // Show notifications as a banner + sound even while the app is open.
-Notifications.setNotificationHandler({
+if (Platform.OS !== 'web') Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
@@ -17,6 +17,8 @@ Notifications.setNotificationHandler({
 
 /** Ask permission, get this phone's Expo push token, and save it on the member's profile. */
 export async function registerForPush(uid: string): Promise<string | null> {
+  // The website shows announcements in the app itself; push goes to the phone app.
+  if (Platform.OS === 'web') return null;
   if (!Device.isDevice) return null; // simulators can't receive push
 
   if (Platform.OS === 'android') {

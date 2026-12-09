@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+
 import { doc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../firebase';
@@ -31,9 +32,9 @@ export default function AdminHomeScreen() {
     try {
       const res = await httpsCallable(functions, 'syncCalendarNow')();
       const r = res.data as { created: number; updated: number; removed: number };
-      Alert.alert('Calendar updated', `${r.created} new, ${r.updated} changed, ${r.removed} removed.`);
+      showAlert('Calendar updated', `${r.created} new, ${r.updated} changed, ${r.removed} removed.`);
     } catch (e: any) {
-      Alert.alert('Sync failed', e?.message ?? '');
+      showAlert('Sync failed', e?.message ?? '');
     } finally {
       setSyncing(false);
     }

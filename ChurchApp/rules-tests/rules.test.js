@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query,
-  serverTimestamp, setDoc, Timestamp, updateDoc, where,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -238,4 +238,61 @@ test('the app\'s two queries work: listed items, plus items for my groups', asyn
     await assertFails(getDocs(query(collection(db('member'), coll), where('groups', 'array-contains-any', ['care']))));
     await assertFails(getDocs(collection(db('member'), coll)));
   }
+});
+
+// ── Asking to join ──
+
+const ask = (uid, groupId, extra = {}) =>
+  setDoc(doc(db(uid), `joinRequests/${groupId}_${uid}`), {
+    uid, groupId, groupName: groupId, displayName: people[uid]?.displayName ?? 'Cy', status: 'pending', createdAt: serverTimestamp(), ...extra,
+  });
+
+test('members can ask to join visible groups only, once, as themselves', async () => {
+  await assertSucceeds(ask('member', 'music'));
+  await assertFails(ask('member', 'care'));                      // hidden group
+  await assertFails(ask('singer', 'music'));                     // already in it
+  await assertFails(ask('pending', 'music'));                    // not approved yet
+  await assertFails(setDoc(doc(db('member'), 'joinRequests/music_singer'), {
+    uid: 'singer', groupId: 'music', groupName: 'music', displayName: 'Sam', status: 'pending', createdAt: serverTimestamp() }));
+  await assertFails(ask('member', 'deacons', { status: 'approved' })); // can't approve yourself
+});
+
+test('the group leader or an admin approves; the member is added in the same step', async () => {
+  await assertSucceeds(ask('member', 'music'));
+  await assertFails(updateDoc(doc(db('deacon'), 'joinRequests/music_member'), { status: 'approved', decidedBy: 'deacon', decidedAt: serverTimestamp() }));
+  const ldb = db('leader');
+  const b = writeBatch(ldb);
+  b.update(doc(ldb, 'users/member'), { groups: arrayUnion('music') });
+  b.update(doc(ldb, 'joinRequests/music_member'), { status: 'approved', decidedBy: 'leader', decidedAt: serverTimestamp() });
+  await assertSucceeds(b.commit());
+  // Previous conversation is there for them right away.
+  await assertSucceeds(getDoc(doc(db('member'), 'channels/music/messages/m1')));
+});
+
+test('a leader cannot decide requests for another group; admins can decide any', async () => {
+  await assertSucceeds(ask('member', 'deacons'));
+  await assertFails(updateDoc(doc(db('leader'), 'joinRequests/deacons_member'), { status: 'declined', decidedBy: 'leader', decidedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(db('admin'), 'joinRequests/deacons_member'), { status: 'declined', decidedBy: 'admin', decidedAt: serverTimestamp() }));
+  // Declined: the member can't simply re-ask, but an admin can still approve later.
+  await assertFails(updateDoc(doc(db('member'), 'joinRequests/deacons_member'), { status: 'pending', createdAt: serverTimestamp() }));
+});
+
+test('members withdraw and re-ask; who can see requests', async () => {
+  await assertSucceeds(ask('member', 'music'));
+  await assertSucceeds(updateDoc(doc(db('member'), 'joinRequests/music_member'), { status: 'cancelled' }));
+  await assertSucceeds(updateDoc(doc(db('member'), 'joinRequests/music_member'), { status: 'pending', createdAt: serverTimestamp() }));
+  await assertSucceeds(getDocs(query(collection(db('member'), 'joinRequests'), where('uid', '==', 'member'))));
+  await assertSucceeds(getDocs(query(collection(db('leader'), 'joinRequests'), where('groupId', 'in', ['music']), where('status', '==', 'pending'))));
+  await assertFails(getDocs(query(collection(db('leader'), 'joinRequests'), where('groupId', 'in', ['deacons']))));
+  await assertFails(getDocs(query(collection(db('singer'), 'joinRequests'), where('groupId', 'in', ['music']))));
+  await assertSucceeds(getDocs(query(collection(db('admin'), 'joinRequests'), where('status', '==', 'pending'))));
+});
+
+test('new members of a group see its earlier announcements and events', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'users/member'), { ...people.member, groups: ['care'] });
+  });
+  await assertSucceeds(getDocs(query(collection(db('member'), 'announcements'), where('groups', 'array-contains', 'care'))));
+  await assertSucceeds(getDoc(doc(db('member'), 'events/careMeeting')));
+  await assertSucceeds(getDoc(doc(db('member'), 'channels/care')));
 });

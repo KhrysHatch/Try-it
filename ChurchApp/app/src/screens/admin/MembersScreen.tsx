@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { doc, orderBy, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -29,7 +30,7 @@ export default function MembersScreen({ navigation }: Props) {
   const list = items.filter((u) => status(u) === tab && (!q || u.displayName?.toLowerCase().includes(q)));
 
   function approve(u: Row, ok: boolean) {
-    Alert.alert(
+    showAlert(
       ok ? `Approve ${u.displayName || 'this person'}?` : `Decline ${u.displayName || 'this person'}?`,
       ok ? 'They will be able to see chat rooms and post.' : 'Their account will be turned off. You can change this later.',
       [

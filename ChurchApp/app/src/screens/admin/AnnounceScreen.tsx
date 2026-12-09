@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { addDoc, collection, Timestamp } from 'firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { db } from '../../firebase';
@@ -31,11 +32,11 @@ export default function AnnounceScreen({ navigation }: Props) {
     groups === null ? 'everyone' : groups.map((g) => allGroups.find((x) => x.id === g)?.name ?? g).join(', ');
 
   function confirm() {
-    if (!title.trim() || !body.trim()) return Alert.alert('Missing words', 'Please add a title and a message.');
-    if (groups !== null && groups.length === 0) return Alert.alert('Who is it for?', 'Pick at least one group.');
-    if (when === 'later' && sendAt.getTime() < Date.now()) return Alert.alert('That time has passed', 'Pick a time in the future.');
+    if (!title.trim() || !body.trim()) return showAlert('Missing words', 'Please add a title and a message.');
+    if (groups !== null && groups.length === 0) return showAlert('Who is it for?', 'Pick at least one group.');
+    if (when === 'later' && sendAt.getTime() < Date.now()) return showAlert('That time has passed', 'Pick a time in the future.');
     const whenText = when === 'now' ? 'right now' : formatDateTime(sendAt);
-    Alert.alert('Send this announcement?', `To ${audienceText}, ${whenText}.`, [
+    showAlert('Send this announcement?', `To ${audienceText}, ${whenText}.`, [
       { text: 'Not yet', style: 'cancel' },
       { text: 'Send', onPress: send },
     ]);
@@ -55,10 +56,10 @@ export default function AnnounceScreen({ navigation }: Props) {
         repeat: when === 'now' ? 'none' : repeat,
         createdBy: user!.uid,
       });
-      Alert.alert(when === 'now' ? 'Sending now' : 'Scheduled', 'Your announcement is on its way.');
+      showAlert(when === 'now' ? 'Sending now' : 'Scheduled', 'Your announcement is on its way.');
       navigation.goBack();
     } catch (e: any) {
-      Alert.alert('Could not send', e?.message ?? '');
+      showAlert('Could not send', e?.message ?? '');
     } finally {
       setBusy(false);
     }

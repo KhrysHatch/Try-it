@@ -106,3 +106,14 @@ export interface Video {
   thumbnail: string;
   publishedAt: Timestamp;
 }
+
+/** joinRequests/{groupId}_{uid} */
+export interface JoinRequest {
+  id: string;
+  uid: string;
+  groupId: string;
+  groupName: string;
+  displayName: string;
+  status: 'pending' | 'approved' | 'declined' | 'cancelled';
+  createdAt?: Timestamp;
+}

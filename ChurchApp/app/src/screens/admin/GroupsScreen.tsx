@@ -1,5 +1,6 @@
+import { showAlert } from '../../services/dialog';
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { colors } from '../../theme';
@@ -30,8 +31,8 @@ export default function GroupsScreen() {
 
   async function create() {
     const id = slug(name);
-    if (!id) return Alert.alert('Name needed', 'Give the group a name, like “Music Ministry”.');
-    if (groups.some((g) => g.id === id)) return Alert.alert('Already exists', 'There is already a group with that name.');
+    if (!id) return showAlert('Name needed', 'Give the group a name, like “Music Ministry”.');
+    if (groups.some((g) => g.id === id)) return showAlert('Already exists', 'There is already a group with that name.');
     await setDoc(doc(db, 'groups', id), { name: name.trim(), description: description.trim(), visibility });
     setName('');
     setDescription('');
@@ -40,7 +41,7 @@ export default function GroupsScreen() {
 
   function changeVisibility(g: Group, v: Visibility) {
     if (v === (g.visibility ?? 'listed')) return;
-    Alert.alert(v === 'unlisted' ? `Hide ${g.name}?` : `Make ${g.name} visible?`, explain(v), [
+    showAlert(v === 'unlisted' ? `Hide ${g.name}?` : `Make ${g.name} visible?`, explain(v), [
       { text: 'Cancel', style: 'cancel' },
       { text: v === 'unlisted' ? 'Hide it' : 'Make visible', onPress: () => updateDoc(doc(db, 'groups', g.id), { visibility: v }) },
     ]);
@@ -69,7 +70,7 @@ export default function GroupsScreen() {
             variant="secondary"
             label="Delete group"
             onPress={() =>
-              Alert.alert(`Delete ${g.name}?`, 'People stay in the app; the group just goes away.', [
+              showAlert(`Delete ${g.name}?`, 'People stay in the app; the group just goes away.', [
                 { text: 'Keep it', style: 'cancel' },
                 { text: 'Delete', style: 'destructive', onPress: () => deleteDoc(doc(db, 'groups', g.id)) },
               ])

@@ -1,5 +1,6 @@
+import { showAlert } from '../services/dialog';
 import React from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking, View } from 'react-native';
 import { signOut } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useNavigation } from '@react-navigation/native';
@@ -10,11 +11,16 @@ import { colors, TEXT_SCALES, useTextScale } from '../theme';
 import { AppText, BigButton, Card, Choice, MenuRow, Screen, SectionTitle, ToggleRow } from '../components/ui';
 import { useAuth } from '../services/auth';
 import { useGroups } from '../services/data';
+import { useMyRequests, usePendingRequests } from '../services/joinRequests';
+import JoinButton from './JoinButton';
+import PreviewSetup from './admin/PreviewSetup';
 import type { RootStackParamList } from '../navigation';
 
 export default function SettingsScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user, profile, isAdmin, isLeader, ledGroups } = useAuth();
+  const { user, profile, isAdmin, isLeader, ledGroups, canPreview, preview } = useAuth();
+  const myRequests = useMyRequests();
+  const { items: pendingRequests } = usePendingRequests();
   const { scale, setScale } = useTextScale();
   const { items: groups } = useGroups();
   const name = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
@@ -47,21 +53,28 @@ export default function SettingsScreen() {
       />
 
       <SectionTitle>My groups & ministries</SectionTitle>
-      <Card>
+      <View>
         {myGroups.length === 0 ? (
-          <AppText>You’re not in any groups yet.</AppText>
+          <Card>
+            <AppText>You’re not in any groups yet.</AppText>
+          </Card>
         ) : (
           myGroups.map((g) => (
-            <AppText key={g} bold style={{ marginVertical: 2 }}>
-              • {name(g)}
-              {hiddenGroup(g) ? <AppText variant="caption" color={colors.muted}>  (private group)</AppText> : null}
-            </AppText>
+            <MenuRow
+              key={g}
+              icon={hiddenGroup(g) ? 'lock-closed-outline' : 'people-outline'}
+              label={name(g)}
+              detail={hiddenGroup(g) ? 'Private group · chat, events & announcements' : 'Chat, events & announcements'}
+              onPress={() => nav.navigate('Group', { groupId: g })}
+            />
           ))
         )}
-        <AppText variant="caption" color={colors.muted} style={{ marginTop: 8 }}>
-          To join or leave a group, ask the church office or the group’s leader.
-        </AppText>
-      </Card>
+        {myGroups.length > 0 && (
+          <AppText variant="caption" color={colors.muted} style={{ marginTop: 8 }}>
+            To leave a group, ask the church office or the group’s leader.
+          </AppText>
+        )}
+      </View>
 
       {otherGroups.length > 0 && (
         <>
@@ -70,17 +83,20 @@ export default function SettingsScreen() {
             <Card key={g.id}>
               <AppText bold>{g.name}</AppText>
               {g.description ? <AppText color={colors.muted}>{g.description}</AppText> : null}
+              <JoinButton group={g} request={myRequests[g.id]} />
             </Card>
           ))}
-          <AppText variant="caption" color={colors.muted}>
-            Interested in one of these? Ask the church office or the group’s leader to add you.
-          </AppText>
         </>
       )}
 
       {isLeader && !isAdmin && (
         <>
           <SectionTitle>Leader tools</SectionTitle>
+          <MenuRow
+            icon="hand-right-outline"
+            label={`Join Requests${pendingRequests.length ? ` (${pendingRequests.length})` : ''}`}
+            onPress={() => nav.navigate('JoinRequests')}
+          />
           <MenuRow icon="megaphone-outline" label="Send to My Group" onPress={() => nav.navigate('Announce')} />
           <MenuRow icon="time-outline" label="My Scheduled Notifications" onPress={() => nav.navigate('Scheduled')} />
           <MenuRow icon="people-outline" label="My Group’s Members" onPress={() => nav.navigate('Members')} />
@@ -91,10 +107,22 @@ export default function SettingsScreen() {
         <>
           <SectionTitle>Church admin</SectionTitle>
           <MenuRow icon="person-add-outline" label="Members & Approvals" onPress={() => nav.navigate('Members')} />
+          <MenuRow
+            icon="hand-right-outline"
+            label={`Join Requests${pendingRequests.length ? ` (${pendingRequests.length})` : ''}`}
+            onPress={() => nav.navigate('JoinRequests')}
+          />
           <MenuRow icon="megaphone-outline" label="Send an Announcement" onPress={() => nav.navigate('Announce')} />
           <MenuRow icon="time-outline" label="Scheduled Notifications" onPress={() => nav.navigate('Scheduled')} />
           <MenuRow icon="people-outline" label="Groups" onPress={() => nav.navigate('Groups')} />
           <MenuRow icon="settings-outline" label="Calendar & Reminder Settings" onPress={() => nav.navigate('AdminHome')} />
+        </>
+      )}
+
+      {canPreview && !preview && (
+        <>
+          <SectionTitle>Preview as a member</SectionTitle>
+          <PreviewSetup />
         </>
       )}
 
@@ -110,7 +138,7 @@ export default function SettingsScreen() {
         icon="log-out-outline"
         label="Sign Out"
         onPress={() =>
-          Alert.alert('Sign out?', 'You can sign back in any time with your phone number.', [
+          showAlert('Sign out?', 'You can sign back in any time with your phone number.', [
             { text: 'Stay signed in', style: 'cancel' },
             { text: 'Sign out', style: 'destructive', onPress: () => signOut(auth) },
           ])

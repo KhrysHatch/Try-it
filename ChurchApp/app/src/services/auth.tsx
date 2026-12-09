@@ -4,6 +4,16 @@ import { doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore
 import { auth, db } from '../firebase';
 import type { UserProfile } from '../types';
 
+/**
+ * "Preview as a member": an admin or leader sees the app exactly as a plain member
+ * would (optionally one in certain groups, or one still waiting for approval).
+ * It only changes what the app shows; anything they do still happens as themselves.
+ */
+export interface Preview {
+  groups: string[];
+  status: 'active' | 'pending';
+}
+
 interface AuthState {
   user: User | null;
   profile: UserProfile | null;
@@ -16,10 +26,15 @@ interface AuthState {
   isLeader: boolean;
   /** Groups whose content this person sees: member of, or leads. */
   myGroups: string[];
+  /** Admins and leaders may preview the member view. */
+  canPreview: boolean;
+  preview: Preview | null;
+  setPreview: (p: Preview | null) => void;
 }
 
 const empty: AuthState = {
   user: null, profile: null, loading: true, isAdmin: false, isActive: false, ledGroups: [], isLeader: false, myGroups: [],
+  canPreview: false, preview: null, setPreview: () => {},
 };
 const AuthContext = createContext<AuthState>(empty);
 
@@ -27,10 +42,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState<Preview | null>(null);
 
   useEffect(() => onAuthStateChanged(auth, (u) => {
     setUser(u);
     if (!u) {
+      setPreview(null);
       setProfile(null);
       setLoading(false);
     }
@@ -72,19 +89,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [user]);
 
-  const isActive = profile?.status === 'active';
-  const ledGroups = isActive ? profile?.leaderOf ?? [] : [];
+  const realActive = profile?.status === 'active';
+  const realAdmin = realActive && profile?.role === 'admin';
+  const realLed = realActive ? profile?.leaderOf ?? [] : [];
+  const canPreview = realAdmin || realLed.length > 0;
+  const previewing = canPreview && preview ? preview : null;
+
+  // While previewing, pretend to be a plain member with the chosen groups and status.
+  const shown: UserProfile | null =
+    profile && previewing
+      ? { ...profile, role: 'member', status: previewing.status, groups: previewing.groups, leaderOf: [] }
+      : profile;
+  const isActive = shown?.status === 'active';
+  const ledGroups = isActive ? shown?.leaderOf ?? [] : [];
+  const memberOf = isActive || previewing ? shown?.groups ?? [] : [];
+
   return (
     <AuthContext.Provider
       value={{
         user,
-        profile,
+        profile: shown,
         loading,
         isActive,
-        isAdmin: isActive && profile?.role === 'admin',
+        isAdmin: isActive && shown?.role === 'admin',
         ledGroups,
         isLeader: ledGroups.length > 0,
-        myGroups: [...new Set([...(profile?.groups ?? []), ...ledGroups])],
+        myGroups: [...new Set([...memberOf, ...ledGroups])],
+        canPreview,
+        preview: previewing,
+        setPreview,
       }}
     >
       {children}

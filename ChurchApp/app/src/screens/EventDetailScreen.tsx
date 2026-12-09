@@ -1,5 +1,6 @@
+import { showAlert } from '../services/dialog';
 import React, { useState } from 'react';
-import { Alert, Linking, Platform, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { addDoc, collection, doc, orderBy, Timestamp, updateDoc, where } from 'firebase/firestore';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { db } from '../firebase';
@@ -52,7 +53,7 @@ export default function EventDetailScreen({ route }: Props) {
     const m = forEveryone ? adminMinutes : minutes;
     const sendAt = start - m * 60000;
     if (sendAt < Date.now()) {
-      Alert.alert('Too late for that one', 'That reminder time has already passed. Try a shorter reminder.');
+      showAlert('Too late for that one', 'That reminder time has already passed. Try a shorter reminder.');
       return;
     }
     setSaving(true);
@@ -74,16 +75,16 @@ export default function EventDetailScreen({ route }: Props) {
         minutesBefore: m,
         auto: false,
       });
-      if (!forEveryone) Alert.alert('Reminder set', `We’ll remind you ${humanizeMinutes(m)} before.`);
+      if (!forEveryone) showAlert('Reminder set', `We’ll remind you ${humanizeMinutes(m)} before.`);
     } catch (e: any) {
-      Alert.alert('Could not save the reminder', e?.message ?? '');
+      showAlert('Could not save the reminder', e?.message ?? '');
     } finally {
       setSaving(false);
     }
   }
 
   function remove(n: ScheduledNotification) {
-    Alert.alert('Remove this reminder?', `${humanizeMinutes(n.minutesBefore ?? 0)} before`, [
+    showAlert('Remove this reminder?', `${humanizeMinutes(n.minutesBefore ?? 0)} before`, [
       { text: 'Keep it', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => updateDoc(doc(db, 'notifications', n.id), { status: 'cancelled' }) },
     ]);
@@ -91,7 +92,13 @@ export default function EventDetailScreen({ route }: Props) {
 
   function directions() {
     const q = encodeURIComponent(event.location);
-    Linking.openURL(Platform.OS === 'ios' ? `http://maps.apple.com/?q=${q}` : `geo:0,0?q=${q}`);
+    Linking.openURL(
+      Platform.OS === 'ios'
+        ? `http://maps.apple.com/?q=${q}`
+        : Platform.OS === 'web'
+          ? `https://www.google.com/maps/search/?api=1&query=${q}`
+          : `geo:0,0?q=${q}`,
+    );
   }
 
   const upcoming = start > Date.now();
