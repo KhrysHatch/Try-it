@@ -20,7 +20,8 @@ export default function CalendarScreen() {
   const { items, loading } = useUpcomingEvents();
   const { items: groups } = useGroups();
   const [filter, setFilter] = useState<'all' | 'mine'>('all');
-  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
+  // Unknown = a hidden group this member isn't in: don't name it.
+  const groupNames = (ids: string[]) => ids.map((id) => groups.find((g) => g.id === id)?.name).filter(Boolean).join(', ');
 
   const sections = useMemo(() => {
     const now = Date.now();
@@ -75,11 +76,11 @@ export default function CalendarScreen() {
             {e.title}
           </AppText>
           {e.location ? <AppText color={colors.muted}>{e.location}</AppText> : null}
-          {e.groups.length > 0 && (
+          {groupNames(e.groups) ? (
             <AppText variant="caption" color={colors.muted}>
-              For: {e.groups.map(groupName).join(', ')}
+              For: {groupNames(e.groups)}
             </AppText>
-          )}
+          ) : null}
         </Card>
       )}
     />

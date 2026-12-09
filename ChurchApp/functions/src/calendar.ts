@@ -3,6 +3,7 @@ import { FieldValue, Timestamp, WriteBatch } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { CALENDAR_ID, DEFAULT_REMINDERS, TIME_ZONE, db } from './config.js';
 import { formatWhen, humanizeMinutes, parseDescription, slug, zonedMidnight } from './parse.js';
+import { isHidden } from './visibility.js';
 
 interface EventDoc {
   title: string;
@@ -12,6 +13,8 @@ interface EventDoc {
   end: Timestamp;
   allDay: boolean;
   groups: string[];
+  /** True when any of its groups is hidden (unlisted): only those groups can see it. */
+  hidden: boolean;
   /** Reminders from a "Reminders:" line in the description; null = church defaults. */
   reminderOverride: number[] | null;
   htmlLink: string;
@@ -56,7 +59,9 @@ export async function syncCalendar() {
 
   // Group lookup: accept either the group's name or its id in "Groups:" lines.
   const groupIds = new Map<string, string>();
+  const unlisted = new Set<string>();
   for (const g of (await db.collection('groups').get()).docs) {
+    if (g.get('visibility') === 'unlisted') unlisted.add(g.id);
     groupIds.set(slug(g.id), g.id);
     groupIds.set(slug(String(g.get('name') ?? '')), g.id);
   }
@@ -93,6 +98,7 @@ export async function syncCalendar() {
       end: Timestamp.fromDate(end),
       allDay,
       groups: [...new Set(groups)],
+      hidden: isHidden(groups, unlisted),
       reminderOverride: parsed.reminders,
       htmlLink: ev.htmlLink ?? '',
     };
@@ -136,6 +142,7 @@ function changed(a: EventDoc, b: EventDoc) {
     !a.start.isEqual(b.start) ||
     !a.end.isEqual(b.end) ||
     a.allDay !== b.allDay ||
+    a.hidden !== b.hidden ||
     a.htmlLink !== b.htmlLink ||
     JSON.stringify(a.groups) !== JSON.stringify(b.groups) ||
     JSON.stringify(a.reminderOverride ?? null) !== JSON.stringify(b.reminderOverride)

@@ -21,6 +21,12 @@ rules_version = '2';
 //
 //  Only admins and the server change roles, status, leaderOf. Only admins and
 //  that group's leaders change group membership.
+//
+//  Group visibility (admins only): groups/{id}.visibility = "listed" | "unlisted".
+//  An unlisted (hidden) group — and every event, chat room and announcement tied
+//  to it (marked hidden: true by the server) — is invisible to anyone who isn't
+//  in that group, leading it, or an admin. Members always see their own groups.
+//  A document missing "hidden" is refused, so nothing leaks before the server marks it.
 // ───────────────────────────────────────────────────────────────────────────
 
 service cloud.firestore {
@@ -46,6 +52,14 @@ service cloud.firestore {
         || me().get('groups', []).hasAny(groups) || myLedGroups().hasAny(groups));
     }
     function changed()      { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Listed content, or content for a group I belong to / lead (admins see all).
+    // Fields are read directly (no defaults): a document missing them is simply refused.
+    // (A default value would let the rules engine approve unfiltered queries.)
+    function visible(data)  {
+      return data.hidden == false
+        // (the document's list must come first, or the engine can't approve "my groups" queries)
+        || (isActive() && (isAdmin() || data.groups.hasAny(me().groups) || data.groups.hasAny(me().leaderOf)));
+    }
 
     // ── People ──
     match /users/{uid} {
@@ -91,11 +105,19 @@ service cloud.firestore {
     }
 
     // ── Church-wide content (written by admins or the server) ──
-    match /groups/{id}        { allow read: if notSuspended(); allow write: if isAdmin(); }
+    match /groups/{id} {
+      allow read: if notSuspended() && (
+        resource.data.visibility == 'listed'
+        || isAdmin()
+        || (hasProfile() && (id in me().get('groups', []) || id in myLedGroups())));
+      allow create, update: if isAdmin()
+        && request.resource.data.visibility in ['listed', 'unlisted'];
+      allow delete: if isAdmin();
+    }
     match /config/{id}        { allow read: if notSuspended(); allow write: if isAdmin(); }
-    match /events/{id}        { allow read: if notSuspended(); allow write: if false; }
     match /videos/{id}        { allow read: if notSuspended(); allow write: if false; }
-    match /announcements/{id} { allow read: if notSuspended(); allow write: if false; }
+    match /events/{id}        { allow read: if notSuspended() && visible(resource.data); allow write: if false; }
+    match /announcements/{id} { allow read: if notSuspended() && visible(resource.data); allow write: if false; }
 
     // ── Push notification queue ──
     match /notifications/{id} {
@@ -129,8 +151,8 @@ service cloud.firestore {
       function canPost(r)    { return canSee(r.groups) && (r.get('postPolicy', 'everyone') == 'everyone' || isAdmin() || leadsAny(r.groups)); }
       function canModerate(r){ return isAdmin() || leadsAny(r.groups); }
 
-      // Room names are listable by members; the messages are protected below.
-      allow read: if isActive();
+      // Members see open rooms, listed group rooms, and rooms of their own groups.
+      allow read: if isActive() && visible(resource.data);
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (canPost(resource.data)
         && changed().hasOnly(['lastMessageAt', 'lastMessageText'])

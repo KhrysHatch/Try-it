@@ -19,7 +19,9 @@ export default function MembersScreen({ navigation }: Props) {
   const { items: groups } = useGroups();
   const [tab, setTab] = useState<Status>(isAdmin ? 'pending' : 'active');
   const [search, setSearch] = useState('');
-  const name = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
+  // Only name groups this viewer may see (a leader doesn't learn about hidden groups they're not in).
+  const name = (id: string) => groups.find((g) => g.id === id)?.name;
+  const names = (ids: string[] = []) => ids.map(name).filter(Boolean).join(', ');
 
   const status = (u: Row) => u.status ?? 'pending';
   const waiting = items.filter((u) => status(u) === 'pending');
@@ -51,7 +53,7 @@ export default function MembersScreen({ navigation }: Props) {
         />
       ) : (
         <AppText color={colors.muted} style={{ marginBottom: 12 }}>
-          Tap a person to add them to or remove them from {ledGroups.map(name).join(', ')}.
+          Tap a person to add them to or remove them from {names(ledGroups)}.
         </AppText>
       )}
       <Field label="Search by name" value={search} onChangeText={setSearch} />
@@ -76,8 +78,8 @@ export default function MembersScreen({ navigation }: Props) {
             label={u.displayName || '(No name yet)'}
             detail={[
               u.role === 'admin' ? 'Admin' : '',
-              u.leaderOf?.length ? `Leads ${u.leaderOf.map(name).join(', ')}` : '',
-              u.groups?.length ? u.groups.map(name).join(', ') : 'No groups',
+              names(u.leaderOf) ? `Leads ${names(u.leaderOf)}` : '',
+              names(u.groups) || (isAdmin ? 'No groups' : ''),
             ]
               .filter(Boolean)
               .join(' · ')}

@@ -3,6 +3,7 @@ import { DocumentSnapshot, FieldValue, Timestamp } from 'firebase-admin/firestor
 import { logger } from 'firebase-functions';
 import { db } from './config.js';
 import { nextOccurrence, Repeat } from './parse.js';
+import { isHidden, unlistedGroupIds } from './visibility.js';
 
 const expo = new Expo();
 
@@ -110,11 +111,15 @@ async function resolveRecipients(a: Audience): Promise<DocumentSnapshot[]> {
 async function afterSend(doc: DocumentSnapshot) {
   const n = doc.data()!;
   if (n.kind === 'announcement' && !n.internal) {
-    // Keep a copy for the Home screen feed.
+    // Keep a copy for the Home screen feed. `groups` + `hidden` let the rules keep
+    // announcements for hidden groups away from everyone outside them.
+    const groups: string[] = n.audience?.type === 'groups' ? n.audience.groups ?? [] : [];
     await db.collection('announcements').doc(doc.id).set({
       title: n.title,
       body: n.body,
       audience: n.audience,
+      groups,
+      hidden: isHidden(groups, await unlistedGroupIds()),
       sentAt: FieldValue.serverTimestamp(),
     });
   }

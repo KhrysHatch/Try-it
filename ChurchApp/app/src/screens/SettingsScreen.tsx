@@ -19,6 +19,9 @@ export default function SettingsScreen() {
   const { items: groups } = useGroups();
   const name = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
   const myGroups = profile?.groups ?? [];
+  const hiddenGroup = (id: string) => groups.find((g) => g.id === id)?.visibility === 'unlisted';
+  // Other groups this person may see (hidden groups never appear here unless you're in them).
+  const otherGroups = groups.filter((g) => !myGroups.includes(g.id) && g.visibility !== 'unlisted');
 
   return (
     <Screen>
@@ -51,6 +54,7 @@ export default function SettingsScreen() {
           myGroups.map((g) => (
             <AppText key={g} bold style={{ marginVertical: 2 }}>
               • {name(g)}
+              {hiddenGroup(g) ? <AppText variant="caption" color={colors.muted}>  (private group)</AppText> : null}
             </AppText>
           ))
         )}
@@ -58,6 +62,21 @@ export default function SettingsScreen() {
           To join or leave a group, ask the church office or the group’s leader.
         </AppText>
       </Card>
+
+      {otherGroups.length > 0 && (
+        <>
+          <SectionTitle>Other groups & ministries</SectionTitle>
+          {otherGroups.map((g) => (
+            <Card key={g.id}>
+              <AppText bold>{g.name}</AppText>
+              {g.description ? <AppText color={colors.muted}>{g.description}</AppText> : null}
+            </Card>
+          ))}
+          <AppText variant="caption" color={colors.muted}>
+            Interested in one of these? Ask the church office or the group’s leader to add you.
+          </AppText>
+        </>
+      )}
 
       {isLeader && !isAdmin && (
         <>

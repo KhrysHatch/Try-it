@@ -29,6 +29,8 @@ export interface Group {
   id: string;
   name: string;
   description?: string;
+  /** listed = everyone can see the group exists; unlisted = only its members, leaders and admins. Admins set this. */
+  visibility: 'listed' | 'unlisted';
 }
 
 export interface ChurchEvent {
@@ -41,6 +43,8 @@ export interface ChurchEvent {
   allDay: boolean;
   /** Empty = everyone. Otherwise the groups this event is for. */
   groups: string[];
+  /** Set by the server: true when tied to a hidden (unlisted) group. */
+  hidden?: boolean;
   htmlLink?: string;
 }
 
@@ -81,6 +85,8 @@ export interface Channel {
   groups: string[];
   /** everyone = anyone who can see the room; leaders = admins and the room's group leaders. */
   postPolicy?: 'everyone' | 'leaders';
+  /** Set by the server: true when tied to a hidden (unlisted) group. */
+  hidden?: boolean;
   lastMessageAt?: Timestamp;
   lastMessageText?: string;
 }

@@ -1,26 +1,49 @@
 import React, { useState } from 'react';
 import { Alert } from 'react-native';
-import { deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { colors } from '../../theme';
-import { AppText, BigButton, Card, Field, Screen, SectionTitle } from '../../components/ui';
+import { AppText, BigButton, Card, Choice, Field, Screen, SectionTitle } from '../../components/ui';
 import { useGroups } from '../../services/data';
+import type { Group } from '../../types';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+type Visibility = Group['visibility'];
 
-/** Admins create and remove groups. People are added to groups from Members. */
+const VISIBILITY_OPTIONS = [
+  { label: 'Visible to everyone', value: 'listed' as Visibility },
+  { label: 'Hidden', value: 'unlisted' as Visibility },
+];
+
+function explain(v: Visibility) {
+  return v === 'unlisted'
+    ? 'Hidden: only its members, its leaders and admins know it exists — including its events, chat room and announcements.'
+    : 'Visible: every member can see this group exists. Its private chat room stays private.';
+}
+
+/** Admins create and remove groups and choose who can see them. People are added from Members. */
 export default function GroupsScreen() {
   const { items: groups } = useGroups();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [visibility, setVisibility] = useState<Visibility>('listed');
 
   async function create() {
     const id = slug(name);
     if (!id) return Alert.alert('Name needed', 'Give the group a name, like “Music Ministry”.');
     if (groups.some((g) => g.id === id)) return Alert.alert('Already exists', 'There is already a group with that name.');
-    await setDoc(doc(db, 'groups', id), { name: name.trim(), description: description.trim() });
+    await setDoc(doc(db, 'groups', id), { name: name.trim(), description: description.trim(), visibility });
     setName('');
     setDescription('');
+    setVisibility('listed');
+  }
+
+  function changeVisibility(g: Group, v: Visibility) {
+    if (v === (g.visibility ?? 'listed')) return;
+    Alert.alert(v === 'unlisted' ? `Hide ${g.name}?` : `Make ${g.name} visible?`, explain(v), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: v === 'unlisted' ? 'Hide it' : 'Make visible', onPress: () => updateDoc(doc(db, 'groups', g.id), { visibility: v }) },
+    ]);
   }
 
   return (
@@ -32,10 +55,15 @@ export default function GroupsScreen() {
       <SectionTitle>Groups</SectionTitle>
       {groups.map((g) => (
         <Card key={g.id}>
-          <AppText bold>{g.name}</AppText>
+          <AppText bold>
+            {g.visibility === 'unlisted' ? '🔒 ' : ''}
+            {g.name}
+          </AppText>
           {g.description ? <AppText color={colors.muted}>{g.description}</AppText> : null}
+          <AppText bold style={{ marginTop: 10 }}>Who can see this group</AppText>
+          <Choice options={VISIBILITY_OPTIONS} value={g.visibility ?? 'listed'} onChange={(v) => changeVisibility(g, v)} />
           <AppText variant="caption" color={colors.muted}>
-            In Google Calendar, write “Groups: {g.name}” in an event’s description to send it to this group.
+            {explain(g.visibility ?? 'listed')} In Google Calendar, write “Groups: {g.name}” in an event’s description to send it to this group.
           </AppText>
           <BigButton
             variant="secondary"
@@ -53,6 +81,11 @@ export default function GroupsScreen() {
       <SectionTitle>New group</SectionTitle>
       <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Deacons" />
       <Field label="Description (optional)" value={description} onChangeText={setDescription} />
+      <AppText bold>Who can see this group</AppText>
+      <Choice options={VISIBILITY_OPTIONS} value={visibility} onChange={setVisibility} />
+      <AppText variant="caption" color={colors.muted} style={{ marginBottom: 10 }}>
+        {explain(visibility)}
+      </AppText>
       <BigButton icon="add-circle-outline" label="Create Group" onPress={create} />
     </Screen>
   );

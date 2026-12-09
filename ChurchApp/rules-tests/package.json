@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-church \"node --test rules.test.js\"",
-    "test:phone": "(cd ../functions && npm run build) && firebase emulators:exec --only auth,firestore,functions --project demo-church \"node phone-signin.e2e.js\""
+    "test:e2e": "(cd ../functions && npm run build) && firebase emulators:exec --only auth,firestore,functions --project demo-church \"node phone-signin.e2e.js && node visibility.e2e.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

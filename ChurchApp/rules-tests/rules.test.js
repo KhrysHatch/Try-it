@@ -36,13 +36,18 @@ beforeEach(async () => {
       await setDoc(doc(d, `users/${uid}`), p);
       await setDoc(doc(d, `users/${uid}/private/info`), { phoneNumber: '+15555550000', pushTokens: [] });
     }
-    await setDoc(doc(d, 'groups/music'), { name: 'Music Ministry' });
-    await setDoc(doc(d, 'groups/deacons'), { name: 'Deacons' });
-    await setDoc(doc(d, 'events/e1'), { title: 'Service' });
-    await setDoc(doc(d, 'channels/open'), { name: 'Fellowship', groups: [], postPolicy: 'everyone' });
-    await setDoc(doc(d, 'channels/news'), { name: 'Church News', groups: [], postPolicy: 'leaders' });
-    await setDoc(doc(d, 'channels/music'), { name: 'Music', groups: ['music'], postPolicy: 'everyone' });
-    await setDoc(doc(d, 'channels/deacons'), { name: 'Deacons', groups: ['deacons'], postPolicy: 'everyone' });
+    await setDoc(doc(d, 'groups/music'), { name: 'Music Ministry', visibility: 'listed' });
+    await setDoc(doc(d, 'groups/deacons'), { name: 'Deacons', visibility: 'listed' });
+    await setDoc(doc(d, 'groups/care'), { name: 'Pastoral Care Team', visibility: 'unlisted' });
+    await setDoc(doc(d, 'users/carer'), { displayName: 'Cy', role: 'member', status: 'active', groups: ['care'], leaderOf: [] });
+    await setDoc(doc(d, 'events/e1'), { title: 'Service', groups: [], hidden: false });
+    await setDoc(doc(d, 'events/careMeeting'), { title: 'Care team meeting', groups: ['care'], hidden: true });
+    await setDoc(doc(d, 'announcements/a1'), { title: 'Care rota', groups: ['care'], hidden: true });
+    await setDoc(doc(d, 'channels/open'), { name: 'Fellowship', groups: [], postPolicy: 'everyone', hidden: false });
+    await setDoc(doc(d, 'channels/news'), { name: 'Church News', groups: [], postPolicy: 'leaders', hidden: false });
+    await setDoc(doc(d, 'channels/music'), { name: 'Music', groups: ['music'], postPolicy: 'everyone', hidden: false });
+    await setDoc(doc(d, 'channels/deacons'), { name: 'Deacons', groups: ['deacons'], postPolicy: 'everyone', hidden: false });
+    await setDoc(doc(d, 'channels/care'), { name: 'Care Team', groups: ['care'], postPolicy: 'everyone', hidden: true });
     await setDoc(doc(d, 'channels/music/messages/m1'), { text: 'rehearsal 7pm', uid: 'singer', authorName: 'Sam' });
     await setDoc(doc(d, 'channels/deacons/messages/m1'), { text: 'private', uid: 'deacon', authorName: 'Dee' });
   });
@@ -106,8 +111,9 @@ test('leaders manage membership of their own group only', async () => {
 
 test('admins manage any group', async () => {
   await assertSucceeds(updateDoc(doc(db('admin'), 'users/member'), { groups: ['deacons', 'music'] }));
-  await assertFails(setDoc(doc(db('leader'), 'groups/new'), { name: 'New' }));
-  await assertSucceeds(setDoc(doc(db('admin'), 'groups/new'), { name: 'New' }));
+  await assertFails(setDoc(doc(db('leader'), 'groups/new'), { name: 'New', visibility: 'listed' }));
+  await assertSucceeds(setDoc(doc(db('admin'), 'groups/new'), { name: 'New', visibility: 'listed' }));
+  await assertFails(setDoc(doc(db('admin'), 'groups/new2'), { name: 'No visibility set' }));
 });
 
 // ── Privacy ──
@@ -196,4 +202,40 @@ test('people see and cancel only what they created', async () => {
 test('signed-out visitors can read nothing', async () => {
   await assertFails(getDoc(doc(db(null), 'events/e1')));
   await assertFails(getDoc(doc(db(null), 'channels/open')));
+});
+
+// ── Hidden (unlisted) groups ──
+
+test('only admins set a group visible or hidden', async () => {
+  await assertFails(setDoc(doc(db('leader'), 'groups/music'), { visibility: 'unlisted' }, { merge: true }));
+  await assertSucceeds(setDoc(doc(db('admin'), 'groups/music'), { visibility: 'unlisted' }, { merge: true }));
+  await assertFails(setDoc(doc(db('admin'), 'groups/music'), { visibility: 'secret' }, { merge: true }));
+});
+
+test('hidden groups are invisible to outsiders but visible to their members', async () => {
+  await assertFails(getDoc(doc(db('member'), 'groups/care')));
+  await assertSucceeds(getDoc(doc(db('carer'), 'groups/care')));
+  await assertSucceeds(getDoc(doc(db('admin'), 'groups/care')));
+  // Members can browse the listed groups, but not ask for everything.
+  await assertSucceeds(getDocs(query(collection(db('member'), 'groups'), where('visibility', '==', 'listed'))));
+  await assertFails(getDocs(collection(db('member'), 'groups')));
+  await assertSucceeds(getDocs(collection(db('admin'), 'groups')));
+});
+
+test('events, rooms and announcements of hidden groups are invisible to outsiders', async () => {
+  for (const path of ['events/careMeeting', 'channels/care', 'announcements/a1']) {
+    await assertFails(getDoc(doc(db('member'), path)));
+    await assertSucceeds(getDoc(doc(db('carer'), path)));
+    await assertSucceeds(getDoc(doc(db('admin'), path)));
+  }
+});
+
+test('the app\'s two queries work: listed items, plus items for my groups', async () => {
+  for (const coll of ['events', 'channels', 'announcements']) {
+    await assertSucceeds(getDocs(query(collection(db('member'), coll), where('hidden', '==', false))));
+    await assertSucceeds(getDocs(query(collection(db('carer'), coll), where('groups', 'array-contains-any', ['care']))));
+    // Fishing for another group's hidden items is refused.
+    await assertFails(getDocs(query(collection(db('member'), coll), where('groups', 'array-contains-any', ['care']))));
+    await assertFails(getDocs(collection(db('member'), coll)));
+  }
 });

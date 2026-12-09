@@ -53,8 +53,17 @@ Enforced on the server by `firestore.rules` (the app only hides buttons people c
 | Approve sign-ups, turn accounts off | — | — | — | ✅ |
 | Make admins, make group leaders | — | — | — | ✅ |
 | Create/delete groups & chat rooms, calendar settings | — | — | — | ✅ |
+| Make a group visible or hidden | — | — | — | ✅ |
+| See a **hidden** group exists (and its events, room, announcements) | — | if in group | their group | ✅ |
+| See which groups they're in, hidden or not | ✅ | ✅ | ✅ | ✅ |
 
 Notes on the choices:
+* **Visible or hidden groups.** Admins choose per group (*Me → Groups*). *Visible* groups appear to every
+  member under *Me → Other groups & ministries*, so people know what exists and whom to ask. *Hidden* groups
+  (e.g. a pastoral-care or benevolence team) are invisible to anyone outside them: the group, its events,
+  its chat room and its announcements. Members always see their own groups, hidden ones marked "private group".
+  This is enforced by the database rules, not just the app; the server re-marks everything when an admin
+  switches a group, and content of a deleted hidden group stays hidden.
 * **Nobody joins a group by themselves.** Members see their groups read-only, with "ask the church office or the group's leader". This keeps private rooms like Deacons private.
 * **Least privilege + delegation.** Instead of making the music director a full admin, make them *leader of Music Ministry*: they can run their group without seeing anyone's phone number or touching other groups.
 * **Approval first.** With phone sign-in, anyone with a phone could sign up; new accounts wait until an admin taps *Approve* (admins get a push notification when someone signs up). Until then they see only public things.
@@ -144,8 +153,8 @@ for the sign-in functions, so only your real app can ask for text codes.
 ```sh
 cd functions && npm test         # calendar description parsing, repeats, YouTube feed, phone numbers
 cd rules-tests && npm install
-npm test                         # who-can-do-what: 20 permission checks in the Firestore emulator (needs Java)
-npm run test:phone               # phone sign-in end to end in the emulators (fake numbers, no texts sent)
+npm test                         # who-can-do-what: 24 permission checks in the Firestore emulator (needs Java)
+npm run test:e2e                 # phone sign-in + hidden-group switching end to end in the emulators (no texts sent)
 cd app && npm run typecheck
 ```
 

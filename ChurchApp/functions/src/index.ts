@@ -38,3 +38,5 @@ export const syncCalendarNow = onCall({ timeoutSeconds: 300 }, async (req) => {
 // Phone sign-in and new-member approval.
 export { startPhoneSignIn, finishPhoneSignIn } from './phoneAuth.js';
 export { onUserCreated } from './users.js';
+// Hidden (unlisted) groups.
+export { onGroupWritten, onChannelWritten } from './visibility.js';

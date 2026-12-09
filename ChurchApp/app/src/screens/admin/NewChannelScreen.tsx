@@ -6,6 +6,7 @@ import { db } from '../../firebase';
 import { BigButton, Choice, Field, Screen, SectionTitle } from '../../components/ui';
 import type { RootStackParamList } from '../../navigation';
 import AudiencePicker from './AudiencePicker';
+import { useGroups } from '../../services/data';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NewChannel'>;
 
@@ -13,6 +14,7 @@ export default function NewChannelScreen({ navigation }: Props) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [groups, setGroups] = useState<string[] | null>(null);
+  const { items: allGroups } = useGroups();
   const [postPolicy, setPostPolicy] = useState<'everyone' | 'leaders'>('everyone');
 
   async function create() {
@@ -23,6 +25,8 @@ export default function NewChannelScreen({ navigation }: Props) {
       description: description.trim(),
       groups: groups ?? [],
       postPolicy,
+      // Rooms of hidden groups are hidden too (the server double-checks this).
+      hidden: (groups ?? []).some((id) => allGroups.find((g) => g.id === id)?.visibility === 'unlisted'),
       createdAt: serverTimestamp(),
     });
     navigation.goBack();

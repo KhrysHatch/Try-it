@@ -44,7 +44,8 @@ export default function EventDetailScreen({ route }: Props) {
   if (!data) return <Loading />;
   const event: ChurchEvent = { id: eventId, ...data };
   const start = event.start.toMillis();
-  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? id;
+  // Unknown = a hidden group this member isn't in: don't name it.
+  const groupNames = (ids: string[]) => ids.map((id) => groups.find((g) => g.id === id)?.name).filter(Boolean).join(', ');
 
   async function addReminder(forEveryone: boolean) {
     if (!user) return;
@@ -110,11 +111,11 @@ export default function EventDetailScreen({ route }: Props) {
           <BigButton variant="secondary" icon="navigate-outline" label="Get Directions" onPress={directions} />
         </>
       ) : null}
-      {event.groups.length > 0 && (
+      {groupNames(event.groups) ? (
         <AppText color={colors.muted} style={{ marginTop: 8 }}>
-          For: {event.groups.map(groupName).join(', ')}
+          For: {groupNames(event.groups)}
         </AppText>
-      )}
+      ) : null}
       {event.description ? (
         <Card style={{ marginTop: 16 }}>
           <AppText>{event.description}</AppText>
@@ -139,7 +140,7 @@ export default function EventDetailScreen({ route }: Props) {
         <View style={{ marginTop: 12 }}>
           <SectionTitle>Reminders for everyone invited</SectionTitle>
           <AppText variant="caption" color={colors.muted} style={{ marginBottom: 10 }}>
-            For church leaders. These go to {event.groups.length ? event.groups.map(groupName).join(', ') : 'the whole church'}.
+            For church leaders. These go to {event.groups.length ? groupNames(event.groups) : 'the whole church'}.
           </AppText>
           {groupReminders.map((n) => (
             <Card key={n.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
