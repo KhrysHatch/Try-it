@@ -31,6 +31,8 @@ targets:
     dependencies:
       - target: SoulSynthAU
         embed: true
+      - target: SoulTuneAU
+        embed: true
     settings:
       groups: [common]
       base:
@@ -57,5 +59,22 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.SoulSynth.AU
         INFOPLIST_FILE: SoulSynthAU/Info.plist
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": SoulSynthAU/SoulSynthAU-mac.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  SoulTuneAU:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SoulTuneAU
+      - path: ../Engine/PitchTune.cpp
+      - path: ../Engine/PitchTune.h
+    settings:
+      groups: [common]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.SoulSynth.Tune
+        INFOPLIST_FILE: SoulTuneAU/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: SoulTuneAU/SoulTune-Bridging-Header.h
+        INFOPLIST_KEY_CFBundleDisplayName: Soul Tune
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": SoulTuneAU/SoulTuneAU-mac.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

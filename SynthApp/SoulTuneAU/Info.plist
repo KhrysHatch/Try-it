@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>AudioComponents</key>
+			<array>
+				<dict>
+					<key>description</key>
+					<string>Soul Tune</string>
+					<key>manufacturer</key>
+					<string>SoSy</string>
+					<key>name</key>
+					<string>Soul Synth: Soul Tune</string>
+					<key>sandboxSafe</key>
+					<true/>
+					<key>subtype</key>
+					<string>sltn</string>
+					<key>tags</key>
+					<array>
+						<string>Effects</string>
+						<string>Pitch</string>
+					</array>
+					<key>type</key>
+					<string>aufx</string>
+					<key>version</key>
+					<integer>65536</integer>
+				</dict>
+				<dict>
+					<key>description</key>
+					<string>Soul Tune (MIDI target notes)</string>
+					<key>manufacturer</key>
+					<string>SoSy</string>
+					<key>name</key>
+					<string>Soul Synth: Soul Tune (MIDI)</string>
+					<key>sandboxSafe</key>
+					<true/>
+					<key>subtype</key>
+					<string>sltm</string>
+					<key>tags</key>
+					<array>
+						<string>Effects</string>
+						<string>Pitch</string>
+					</array>
+					<key>type</key>
+					<string>aumf</string>
+					<key>version</key>
+					<integer>65536</integer>
+				</dict>
+			</array>
+		</dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.AudioUnit-UI</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).SoulTuneViewController</string>
+	</dict>
+</dict>
+</plist>

@@ -20,6 +20,67 @@ MIDI keyboard. It has:
 The reasoning behind the sound, meaning why the emulations work, is in
 [`docs/SOUND_DESIGN.md`](docs/SOUND_DESIGN.md).
 
+The app also installs **Soul Tune**, a real-time vocal pitch correction plug-in (see below).
+
+## Soul Tune: pitch correction plug-in
+
+An Audio Unit effect for vocals (and monophonic instruments), installed alongside Soul
+Synth. Put it on a vocal track in Logic Pro, GarageBand, MainStage, AUM or Cubasis.
+
+| Control | What it does |
+|---|---|
+| **Key / Scale** | Notes it tunes to. 16 scales: Chromatic, Major, Minor, Harmonic & Melodic Minor, Major & Minor Pentatonic, Blues, all modes, Gospel (major plus ♭3 ♭7), Whole Tone, Diminished |
+| **Scale notes** | Tap a note to cycle **Tune → Bypass** (that note is left alone) **→ Off** (never tuned to) |
+| **Input Type** | Soprano, Alto/Tenor, Low Male, Instrument, Bass Instrument. Sets the pitch range tracked and the latency |
+| **Retune Speed** | 0–400 ms. 0 gives the hard, stepped effect; 20–50 ms is a natural correction |
+| **Humanize** | Slows correction on sustained notes so they keep their life, while short notes still snap |
+| **Flex-Tune** | Only corrects notes that are close to a target, so deliberate scoops, falls and blue notes survive |
+| **Natural Vibrato** | −100 to +100: tame or exaggerate the singer's own vibrato |
+| **Create Vibrato** | Adds vibrato (depth, rate, and a delay before it fades in on each note) |
+| **Transpose** | ±24 semitones, with formants kept so the voice still sounds like the same person |
+| **Throat** | Formant shift: negative values give a bigger, darker voice, positive a smaller, brighter one |
+| **Formant Preserve** | Off makes formants follow the pitch (the "chipmunk" or "giant" sound) |
+| **Tracking** | Strict for clean, dry vocals; relaxed for breathy or noisy takes |
+| **A4 reference** | 420–460 Hz, for bands or recordings not at 440 |
+| **MIDI Target Notes** | Notes held on a MIDI keyboard become the targets (use **Soul Tune (MIDI)**) |
+| **Mix** | Blend with the uncorrected voice |
+
+The window shows the note being tuned to, a cents meter (grey = the singer, orange =
+the output), and a scrolling graph of the input and corrected pitch over the notes in
+the scale. There are 10 presets, from *Natural Vocal* and *R&B Smooth* to *Hard Tune
+Effect*. Presets never change your key, scale or input type. All parameters can be
+automated, and settings are saved with the song.
+
+**Latency:** about 20 ms for Soprano and 33 ms for Alto/Tenor (pitch detection needs a
+couple of cycles of the lowest note in the range). The plug-in reports this to the host,
+which compensates on playback. To track through it live, pick the highest input type
+that covers the singer.
+
+**MIDI version in Logic:** load *Soul Tune (MIDI)* as an instrument (AU MIDI-controlled
+Effects), choose the vocal track under *Side Chain* in its header, and play the target
+notes on that track.
+
+**How it works:** YIN pitch detection (FFT-based), a target-note stage with hysteresis,
+and pitch-synchronous overlap-add (TD-PSOLA) resynthesis, which moves the pitch while
+keeping each grain's spectral envelope, so formants stay put. The DSP is in
+`Engine/PitchTune.cpp` and has a plain C API (`Engine/PitchTune.h`), so a VST3 build for
+Windows and Ableton can share it.
+
+Demos (synthetic voice, sung deliberately off-pitch): [`dry`](docs/demos/tune-1-dry.mp3),
+[`natural`](docs/demos/tune-2-natural.mp3), [`hard tune`](docs/demos/tune-3-hard.mp3),
+[`up a fifth, formants kept`](docs/demos/tune-4-up-a-fifth-formant-kept.mp3).
+
+### Try it on your own recordings (desktop)
+
+```
+cmake -S . -B build && cmake --build build -j
+./build/tune_tests                                   # 36 accuracy/quality checks
+./build/tune vocal.wav tuned.wav --key Eb --scale major --retune 30 --humanize 40
+./build/tune vocal.wav robot.wav --key A --scale minor --retune 0 --type "low male"
+```
+Options: `--key --scale --type --retune --humanize --flex --transpose --throat
+--formant on|off --natural-vibrato --vibrato-depth --vibrato-rate --mix`.
+
 ## Play from your computer keyboard (Musical Typing)
 
 Press **⌘K** (or tap the keyboard button) to toggle Musical Typing. It uses the same
@@ -52,23 +113,27 @@ Engine/            C++ synth engine (portable, real-time safe, no allocations)
   Effects.h        chorus/ensemble, Leslie, reverb
   Presets.cpp      the sound set
   SoundFile.cpp    .soulsynth file format + parameter table (shared by every platform)
+  PitchTune.h/.cpp Soul Tune pitch correction DSP (C API)
 SynthApp/
   SoulSynth.xcodeproj
   SynthApp/        stand-alone app: audio output, CoreMIDI, keyboard
   Shared/          used by app AND plug-in: model, layer views, sound editor, My Sounds
   SoulSynthAU/     Audio Unit v3 plug-in (GarageBand, Logic, MainStage)
+  SoulTuneAU/      Soul Tune pitch correction Audio Unit (effect + MIDI-controlled effect)
 tools/             desktop test suite + offline renderer for audio demos
 docs/              sound design notes
 ```
 
 ## Build the app and the plug-in
 
-1. Open `SynthApp/SoulSynth.xcodeproj` in Xcode 15 or later. It has two targets:
+1. Open `SynthApp/SoulSynth.xcodeproj` in Xcode 15 or later. It has three targets:
    - **SoulSynth**: the app.
    - **SoulSynthAU**: the Audio Unit plug-in. It's embedded in the app automatically.
-2. For **both** targets, go to *Signing & Capabilities* and pick your Team.
+   - **SoulTuneAU**: the Soul Tune pitch correction plug-in, also embedded automatically.
+2. For **all three** targets, go to *Signing & Capabilities* and pick your Team.
 3. Replace `com.example` with your own reverse domain in four places:
-   - the bundle ids of both targets (`com.example.SoulSynth` and `com.example.SoulSynth.AU`);
+   - the bundle ids of the targets (`com.example.SoulSynth`, `com.example.SoulSynth.AU` and
+     `com.example.SoulSynth.Tune`);
    - the App Group in both targets, `group.com.example.SoulSynth`. The app and the plug-in share
      My Sounds through it, so it must be identical in both and in `AppConfig.appGroup`
      (`Shared/SynthModel.swift`);

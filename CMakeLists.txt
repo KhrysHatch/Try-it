@@ -17,3 +17,13 @@ target_link_libraries(render synthengine)
 
 add_executable(engine_tests tools/tests.cpp)
 target_link_libraries(engine_tests synthengine)
+
+# Pitch corrector (Soul Tune) — engine, tests, and a command-line WAV processor.
+add_library(pitchtune STATIC Engine/PitchTune.cpp)
+target_include_directories(pitchtune PUBLIC Engine)
+
+add_executable(tune_tests tools/tune_tests.cpp)
+target_link_libraries(tune_tests pitchtune)
+
+add_executable(tune tools/tune.cpp)
+target_link_libraries(tune pitchtune)
