@@ -72,6 +72,7 @@ struct TuneView: View {
     private var mainKnobs: some View {
         HStack(spacing: 14) {
             knob("Retune Speed", TuneParam.retune) { $0 < 0.5 ? "Hard" : String(format: "%.0f ms", $0) }
+            knob("Note Transition", TuneParam.transition) { $0 < 0.5 ? "Step" : String(format: "%.0f ms", $0) }
             knob("Humanize", TuneParam.humanize) { String(format: "%.0f", $0) }
             knob("Flex-Tune", TuneParam.flexTune) { String(format: "%.0f", $0) }
             knob("Natural Vibrato", TuneParam.naturalVibrato, bipolar: true) { String(format: "%+.0f", $0) }

@@ -1,5 +1,6 @@
 // tune_tests.cpp — tests for the pitch corrector (Engine/PitchTune), using synthetic
 // voices and an independent autocorrelation pitch meter.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -228,6 +229,38 @@ int main() {
         double mf = meanNote(r.out, sr, 0.4, 1.0);
         check(std::fabs(mn - 69) < 0.03, "flex-tune: close note corrected", mn, 69);
         check(std::fabs(mf - 69.4) < 0.05, "flex-tune: deliberate +40c left alone", mf, 69.4);
+        pt_destroy(p);
+    }
+
+    std::printf("Note transition (glide)\n");
+    {
+        // The singer slides from just above C4 up to just above D4 in 300 ms, then holds.
+        // Fast retune makes the output step through C#; Note Transition smooths the steps
+        // into glides but still locks the held notes.
+        auto slide = voice(sr, 1.6, [](double t) {
+            const double x = std::clamp((t - 0.5) / 0.3, 0.0, 1.0);
+            return 60.2 + 2.0 * x;
+        });
+        auto maxStep = [&](const std::vector<float>& y) {
+            double prev = -1, worst = 0;
+            for (double t = 0.4; t < 1.1; t += 0.005) {
+                const double f = measurePitch(y, size_t(t * sr), size_t(0.012 * sr), sr, 150, 600);
+                if (f <= 0) { prev = -1; continue; }
+                const double m = hzToMidi(f);
+                if (prev > 0) worst = std::max(worst, std::fabs(m - prev));
+                prev = m;
+            }
+            return worst;
+        };
+        PitchTune* p = make(sr, {{PT_SCALE, 0}, {PT_RETUNE_MS, 15}, {PT_TRANSITION, 0}});
+        const double stepped = maxStep(process(p, slide).out);
+        pt_destroy(p);
+        p = make(sr, {{PT_SCALE, 0}, {PT_RETUNE_MS, 15}, {PT_TRANSITION, 120}});
+        auto r = process(p, slide);
+        const double glided = maxStep(r.out);
+        check(glided < 0.6 * stepped, "transition 120 ms: largest 5 ms pitch step (st)", glided, 0.5 * stepped);
+        check(std::fabs(meanNote(r.out, sr, 0.15, 0.45) - 60) < 0.05, "transition 120 ms: first note still locked", meanNote(r.out, sr, 0.15, 0.45), 60);
+        check(std::fabs(meanNote(r.out, sr, 1.15, 1.5) - 62) < 0.05, "transition 120 ms: held note still locked", meanNote(r.out, sr, 1.15, 1.5), 62);
         pt_destroy(p);
     }
 

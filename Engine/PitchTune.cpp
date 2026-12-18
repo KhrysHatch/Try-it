@@ -60,6 +60,7 @@ const ParamInfo kParams[PT_PARAM_COUNT] = {
     {"Note C", 0, 2, 0}, {"Note C#", 0, 2, 0}, {"Note D", 0, 2, 0}, {"Note D#", 0, 2, 0},
     {"Note E", 0, 2, 0}, {"Note F", 0, 2, 0}, {"Note F#", 0, 2, 0}, {"Note G", 0, 2, 0},
     {"Note G#", 0, 2, 0}, {"Note A", 0, 2, 0}, {"Note A#", 0, 2, 0}, {"Note B", 0, 2, 0},
+    {"Note Transition", 0, 500, 60},
 };
 
 struct ScaleInfo { const char* name; uint16_t mask; };
@@ -204,6 +205,10 @@ struct PitchTune {
     float lastF0 = 0;
     float mSlow = 0, corr = 0, noteAge = 0, vibPhase = 0;
     int target = -1;
+    // Note Transition: the note the output aims for glides from where the output was to the
+    // new target along an S-curve, so note changes are smooth while Retune Speed still
+    // decides how tightly a held note is locked.
+    float glideFrom = 0, glideTo = 0, glideT = 0, glideDur = 0;
     int held[128] = {};
     uint16_t heldMask = 0;
 
@@ -254,6 +259,7 @@ struct PitchTune {
         n = 0; frameCount = 0; markCount = 0; markSearch = 0; markCursor = 0; lastMark = 0; markRun = false; nextTs = -1;
         mixSmooth = bypassed.load() ? 0.f : std::clamp(P(PT_MIX) / 100.f, 0.f, 1.f);
         wasVoiced = false; lastF0 = 0; mSlow = 0; corr = 0; noteAge = 0; vibPhase = 0; target = -1;
+        glideFrom = glideTo = glideT = glideDur = 0;
         mIn = 0; mOut = 0; mConf = 0; mLevel = 0; mTarget = -1; mVoiced = 0;
     }
 
@@ -378,12 +384,33 @@ struct PitchTune {
             if (best >= 0 && target >= 0 && (mask & (1u << (target % 12))) && target != best &&
                 std::fabs(mMod - target) <= bestDist + 0.18f && std::fabs(mMod - target) < 1.5f)
                 best = target;
-            if (best != target) { target = best; noteAge = 0; }
+            if (best != target) {
+                const float transition = P(PT_TRANSITION) / 1000.f;
+                if (target >= 0 && best >= 0 && transition > 0) {
+                    // Start from the pitch the output is aiming at right now (which may be
+                    // part-way through an earlier glide).
+                    glideFrom = mMod + corr;
+                    glideDur = transition;
+                } else {
+                    glideFrom = float(best);
+                    glideDur = 0;
+                }
+                glideTo = float(best);
+                glideT = 0;
+                target = best;
+                noteAge = 0;
+            }
             noteAge += dt;
+            float aim = float(target);
+            if (glideDur > 0 && glideT < glideDur) {
+                glideT += dt;
+                const float x = std::min(1.f, glideT / glideDur);
+                aim = glideFrom + (glideTo - glideFrom) * x * x * (3 - 2 * x);  // smoothstep
+            }
 
             float desired = 0;
             if (target >= 0 && std::lround(P(PT_NOTE_0 + target % 12)) != 1) {
-                const float d = float(target) - mMod;
+                const float d = aim - mMod;
                 // Flex-Tune: full correction within a window around the note, fading out
                 // beyond it, so deliberate scoops and blue notes survive.
                 float g = 1;

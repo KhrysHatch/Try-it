@@ -31,6 +31,7 @@ for good, drag *Soul Tune.app* (Product › Show Build Folder in Finder) into
 | **Scale notes** | Click a note to cycle **Tune → Bypass** (that note is left alone) **→ Off** (never tuned to) |
 | **Input Type** | Soprano, Alto/Tenor, Low Male, Instrument, Bass Instrument. Sets the pitch range tracked and the latency |
 | **Retune Speed** | 0–400 ms. 0 gives the hard, stepped effect; 20–50 ms is a natural correction |
+| **Note Transition** | 0–500 ms glide between notes. Smooths the jump when the target note changes, while Retune Speed still decides how tightly each held note is locked. 0 = instant step (classic hard tune) |
 | **Humanize** | Slows correction on sustained notes so they keep their life, while short notes still snap |
 | **Flex-Tune** | Only corrects notes that are close to a target, so deliberate scoops, falls and blue notes survive |
 | **Natural Vibrato** | −100 to +100: tame or exaggerate the singer's own vibrato |

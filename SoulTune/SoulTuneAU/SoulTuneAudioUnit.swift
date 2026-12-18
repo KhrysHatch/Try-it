@@ -10,8 +10,8 @@ enum TuneParam {
     static let key = 0, scale = 1, inputType = 2, retune = 3, humanize = 4, flexTune = 5
     static let naturalVibrato = 6, vibratoDepth = 7, vibratoRate = 8, vibratoDelay = 9
     static let transpose = 10, reference = 11, formantPreserve = 12, throat = 13
-    static let tracking = 14, mix = 15, midiMode = 16, note0 = 17
-    static let count = 29
+    static let tracking = 14, mix = 15, midiMode = 16, note0 = 17, transition = 29
+    static let count = 30
 
     static let noteNames = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
 }
@@ -110,6 +110,7 @@ public final class SoulTuneAudioUnit: AUAudioUnit {
             p(TuneParam.scale, .indexed, scales),
             p(TuneParam.inputType, .indexed, types),
             p(TuneParam.retune, .milliseconds),
+            p(TuneParam.transition, .milliseconds),
             p(TuneParam.humanize, .percent),
             p(TuneParam.flexTune, .percent),
             p(TuneParam.tracking, .generic),
@@ -138,7 +139,7 @@ public final class SoulTuneAudioUnit: AUAudioUnit {
 
     /// The controls a host shows when the plug-in window is closed (e.g. Logic's Controls view).
     public override func parametersForOverview(withCount count: Int) -> [NSNumber] {
-        let order = [TuneParam.retune, TuneParam.humanize, TuneParam.flexTune, TuneParam.key,
+        let order = [TuneParam.retune, TuneParam.transition, TuneParam.humanize, TuneParam.flexTune, TuneParam.key,
                      TuneParam.scale, TuneParam.transpose, TuneParam.throat, TuneParam.mix]
         return order.prefix(count).map { NSNumber(value: $0) }
     }
@@ -146,13 +147,13 @@ public final class SoulTuneAudioUnit: AUAudioUnit {
     // MARK: presets
 
     private static let presetTable: [(String, [Int: Float])] = [
-        ("Natural Vocal", [TuneParam.retune: 40, TuneParam.humanize: 30, TuneParam.flexTune: 20]),
-        ("Pop Polish", [TuneParam.retune: 20, TuneParam.humanize: 15]),
-        ("R&B Smooth", [TuneParam.retune: 30, TuneParam.humanize: 45, TuneParam.flexTune: 25]),
-        ("Gospel Lead (runs stay free)", [TuneParam.retune: 55, TuneParam.humanize: 50, TuneParam.flexTune: 40]),
-        ("Hard Tune Effect", [TuneParam.retune: 0]),
-        ("Hard Tune + Vibrato", [TuneParam.retune: 0, TuneParam.vibratoDepth: 35, TuneParam.vibratoRate: 5.5, TuneParam.vibratoDelay: 250]),
-        ("Subtle Live", [TuneParam.retune: 90, TuneParam.humanize: 60, TuneParam.flexTune: 50]),
+        ("Natural Vocal", [TuneParam.retune: 40, TuneParam.transition: 80, TuneParam.humanize: 30, TuneParam.flexTune: 20]),
+        ("Pop Polish", [TuneParam.retune: 20, TuneParam.transition: 60, TuneParam.humanize: 15]),
+        ("R&B Smooth", [TuneParam.retune: 30, TuneParam.transition: 120, TuneParam.humanize: 45, TuneParam.flexTune: 25]),
+        ("Gospel Lead (runs stay free)", [TuneParam.retune: 55, TuneParam.transition: 70, TuneParam.humanize: 50, TuneParam.flexTune: 40]),
+        ("Hard Tune Effect", [TuneParam.retune: 0, TuneParam.transition: 0]),
+        ("Hard Tune + Vibrato", [TuneParam.retune: 0, TuneParam.transition: 0, TuneParam.vibratoDepth: 35, TuneParam.vibratoRate: 5.5, TuneParam.vibratoDelay: 250]),
+        ("Subtle Live", [TuneParam.retune: 90, TuneParam.transition: 100, TuneParam.humanize: 60, TuneParam.flexTune: 50]),
         ("Steady Vibrato (tame wobble)", [TuneParam.retune: 60, TuneParam.humanize: 30, TuneParam.naturalVibrato: -60]),
         ("Octave Up, Same Voice", [TuneParam.retune: 25, TuneParam.transpose: 12]),
         ("Deeper Voice", [TuneParam.retune: 30, TuneParam.throat: -3]),

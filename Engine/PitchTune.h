@@ -36,6 +36,7 @@ typedef enum {
     PT_MIDI_MODE,        ///< 0/1: held MIDI notes become the target notes
     PT_NOTE_0,           ///< PT_NOTE_0 + pitch class (C..B): 0 correct, 1 bypass, 2 remove
     PT_NOTE_11 = PT_NOTE_0 + 11,
+    PT_TRANSITION,       ///< 0–500 ms: glide time between target notes (0 = instant step)
     PT_PARAM_COUNT
 } PTParam;
 

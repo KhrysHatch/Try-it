@@ -1,6 +1,6 @@
 // tune.cpp — run the pitch corrector on a WAV file, or render the demo.
 //
-//   tune in.wav out.wav [--key C] [--scale major] [--retune 20] [--humanize 0]
+//   tune in.wav out.wav [--key C] [--scale major] [--retune 20] [--transition 60] [--humanize 0]
 //        [--flex 0] [--type alto] [--transpose 0] [--throat 0] [--formant on|off]
 //        [--natural-vibrato 0] [--vibrato-depth 0] [--vibrato-rate 5.5] [--mix 100]
 //   tune --demo outdir        renders an out-of-tune synthetic vocal, before and after
@@ -112,6 +112,7 @@ int main(int argc, char** argv) {
         else if (k == "--scale") { int x = scaleIndex(v); if (x < 0) { std::fprintf(stderr, "bad scale %s\n", v.c_str()); return 2; } pt_set_param(p, PT_SCALE, float(x)); }
         else if (k == "--type") { int x = typeIndex(v); if (x < 0) { std::fprintf(stderr, "bad type %s\n", v.c_str()); return 2; } pt_set_param(p, PT_INPUT_TYPE, float(x)); }
         else if (k == "--retune") pt_set_param(p, PT_RETUNE_MS, f);
+        else if (k == "--transition") pt_set_param(p, PT_TRANSITION, f);
         else if (k == "--humanize") pt_set_param(p, PT_HUMANIZE, f);
         else if (k == "--flex") pt_set_param(p, PT_FLEX_TUNE, f);
         else if (k == "--transpose") pt_set_param(p, PT_TRANSPOSE, f);
