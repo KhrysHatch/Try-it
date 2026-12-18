@@ -689,7 +689,11 @@ void pt_process(PitchTune* p, const float* const* in, float* const* out, int cha
     p->process(in, out, channels, frames);
 }
 
-int pt_latency(const PitchTune* p) { return p->latencyOut.load(); }
+// The delay process() will use: it follows the Input Type parameter even before the next
+// process() call applies it, so a caller that sets the type and then asks gets the right value.
+int pt_latency(const PitchTune* p) {
+    return latencyFor(p->fs, std::clamp((int)std::lround(p->P(PT_INPUT_TYPE)), 0, PT_INPUT_TYPE_COUNT - 1));
+}
 int pt_latency_for_type(double sampleRate, int type) { return latencyFor(sampleRate > 0 ? sampleRate : 48000, type); }
 void pt_set_bypass(PitchTune* p, int b) { p->bypassed.store(b != 0); }
 int pt_param_count(void) { return PT_PARAM_COUNT; }
