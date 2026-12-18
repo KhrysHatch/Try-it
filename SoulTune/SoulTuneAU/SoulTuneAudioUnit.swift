@@ -261,8 +261,12 @@ public final class SoulTuneAudioUnit: AUAudioUnit {
                     else if status == 0x80 || status == 0x90 { pt_note_off(tuner, Int32(m.data.1)) }
                     else if status == 0xB0 && (m.data.1 == 123 || m.data.1 == 120) { pt_all_notes_off(tuner) }
                 case .parameter, .parameterRamp:
+                    // Hosts (and auval) may schedule addresses we don't own; Int32(_:) would
+                    // trap on a large UInt64, so drop anything outside our parameter range.
                     let p = e.pointee.parameter
-                    pt_set_param(tuner, Int32(p.parameterAddress), p.value)
+                    if p.parameterAddress < AUParameterAddress(TuneParam.count) {
+                        pt_set_param(tuner, Int32(p.parameterAddress), p.value)
+                    }
                 default:
                     break
                 }
