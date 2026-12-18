@@ -1,11 +1,19 @@
 import CoreAudioKit
 import SwiftUI
 
+#if os(macOS)
+typealias TuneHostingController = NSHostingController<AnyView>
+#else
+typealias TuneHostingController = UIHostingController<AnyView>
+#endif
+
 /// Entry point of the Soul Tune extension: creates the audio unit for the host and shows
-/// the plug-in window.
+/// the plug-in window. Builds natively for macOS (Logic Pro, MainStage, GarageBand) and
+/// also compiles for iPadOS.
 public final class SoulTuneViewController: AUViewController, AUAudioUnitFactory {
     private var audioUnit: SoulTuneAudioUnit?
-    private var hosting: UIHostingController<AnyView>?
+    private var hosting: TuneHostingController?
+    private static let size = CGSize(width: 900, height: 620)
 
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
         let au = try SoulTuneAudioUnit(componentDescription: componentDescription, options: [])
@@ -14,23 +22,41 @@ public final class SoulTuneViewController: AUViewController, AUAudioUnitFactory 
         return au
     }
 
+    #if os(macOS)
+    // There's no storyboard or nib, so the Mac view controller has to make its own view.
+    public override func loadView() {
+        let v = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1).cgColor
+        view = v
+    }
+    #endif
+
     public override func viewDidLoad() {
         super.viewDidLoad()
+        #if !os(macOS)
         view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1)
-        preferredContentSize = CGSize(width: 900, height: 620)
+        #endif
+        preferredContentSize = Self.size
         connectUI()
     }
 
     private func connectUI() {
         guard isViewLoaded, hosting == nil, let au = audioUnit else { return }
         let root = TuneView(model: TuneModel(audioUnit: au)).preferredColorScheme(.dark)
-        let hc = UIHostingController(rootView: AnyView(root))
+        let hc = TuneHostingController(rootView: AnyView(root))
         addChild(hc)
         hc.view.frame = view.bounds
+        #if os(macOS)
+        hc.view.autoresizingMask = [.width, .height]
+        #else
         hc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         hc.view.backgroundColor = .clear
+        #endif
         view.addSubview(hc.view)
+        #if !os(macOS)
         hc.didMove(toParent: self)
+        #endif
         hosting = hc
     }
 }

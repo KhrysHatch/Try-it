@@ -12,9 +12,9 @@
 					<key>description</key>
 					<string>Soul Tune</string>
 					<key>manufacturer</key>
-					<string>SoSy</string>
+					<string>SolA</string>
 					<key>name</key>
-					<string>Soul Synth: Soul Tune</string>
+					<string>Soul Audio: Soul Tune</string>
 					<key>sandboxSafe</key>
 					<true/>
 					<key>subtype</key>
@@ -33,9 +33,9 @@
 					<key>description</key>
 					<string>Soul Tune (MIDI target notes)</string>
 					<key>manufacturer</key>
-					<string>SoSy</string>
+					<string>SolA</string>
 					<key>name</key>
-					<string>Soul Synth: Soul Tune (MIDI)</string>
+					<string>Soul Audio: Soul Tune (MIDI)</string>
 					<key>sandboxSafe</key>
 					<true/>
 					<key>subtype</key>

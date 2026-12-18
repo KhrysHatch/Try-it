@@ -1,7 +1,7 @@
 import AVFoundation
 import AudioToolbox
 #if canImport(CoreAudio)
-import CoreAudio  // AudioBufferList helpers on Mac Catalyst
+import CoreAudio  // AudioBufferList helpers
 #endif
 
 /// Parameter addresses. They match `PTParam` in Engine/PitchTune.h, and they're saved
