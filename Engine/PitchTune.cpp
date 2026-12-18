@@ -147,7 +147,7 @@ struct Biquad {
 };
 
 struct Frame { double center = 0; float f0 = 0, shift = 0; bool voiced = false; };
-struct Mark { int64_t pos = 0; float period = 0; };
+struct Mark { double pos = 0; float period = 0; };  // pos has sub-sample precision
 
 inline int nextPow2(int v) { int n = 1; while (n < v) n <<= 1; return n; }
 
@@ -195,7 +195,7 @@ struct PitchTune {
     Mark marks[kMarkRing];
     int64_t markCount = 0, markSearch = 0;
     double markCursor = 0;
-    int64_t lastMark = 0;
+    double lastMark = 0;
     bool markRun = false;
     double nextTs = -1;
 
@@ -461,6 +461,12 @@ struct PitchTune {
     }
 
     // ------------------------------------------------------------ pitch marks
+    // Pitch marks must sit at the same point of every period. Peak-picking alone jumps
+    // between competing peaks on real voices (and much more on distorted or bright ones),
+    // and that period-to-period jitter is heard as a rough, choppy, "bad phone line" sound.
+    // So the first mark of a voiced run goes on the strongest low-passed peak, and each
+    // following mark is placed where the waveform best matches the previous period
+    // (normalised cross-correlation), refined to a fraction of a sample.
     void extendMarks() {
         for (int guard = 0; guard < 4096; ++guard) {
             const Frame fr = frameAt(markCursor);
@@ -472,33 +478,66 @@ struct PitchTune {
                 continue;
             }
             const double period = fs / fr.f0;
-            int64_t lo, hi;
-            double pred;
-            if (!markRun) {
-                lo = (int64_t)markCursor;
-                hi = (int64_t)(markCursor + period);
-                pred = -1;
-            } else {
-                pred = double(lastMark) + period;
-                lo = (int64_t)std::ceil(pred - 0.25 * period);
-                hi = (int64_t)std::floor(pred + 0.25 * period);
-                lo = std::max<int64_t>(lo, lastMark + (int64_t)(0.5 * period));
+            double pos = -1;
+            if (markRun) {
+                const double pred = lastMark + period;
+                const int W = std::max(2, (int)std::lround(0.5 * period));
+                int64_t lo = (int64_t)std::ceil(pred - 0.2 * period);
+                const int64_t hi = (int64_t)std::floor(pred + 0.2 * period);
+                lo = std::max<int64_t>(lo, (int64_t)std::ceil(lastMark + 0.5 * period));
+                if (hi + W + 1 >= n) return;
+                const int64_t ref = (int64_t)std::lround(lastMark);
+                const double refFrac = lastMark - double(ref);
+                double eRef = 0;
+                for (int i = -W; i <= W; ++i) { const float v = peak[(ref + i) & ringMask]; eRef += double(v) * v; }
+                double best = -2, sPrev = -2, sBestPrev = -2, sBestNext = -2;
+                int64_t bestC = -1;
+                for (int64_t c = lo; c <= hi; ++c) {
+                    double num = 0, e = 0;
+                    for (int i = -W; i <= W; ++i) {
+                        const float v = peak[(c + i) & ringMask];
+                        num += double(peak[(ref + i) & ringMask]) * v;
+                        e += double(v) * v;
+                    }
+                    const double sc = num / std::sqrt(eRef * e + 1e-20)
+                                    - 0.05 * std::fabs(double(c) - pred) / (0.2 * period);
+                    if (c == bestC + 1 && bestC >= 0) sBestNext = sc;
+                    if (sc > best) { best = sc; bestC = c; sBestPrev = sPrev; sBestNext = -2; }
+                    sPrev = sc;
+                }
+                if (bestC >= 0 && best > 0.5) {
+                    double frac = 0;
+                    if (bestC > lo && bestC < hi && sBestPrev > -2 && sBestNext > -2) {
+                        const double den = sBestPrev - 2 * best + sBestNext;
+                        if (den < -1e-12) frac = std::clamp(0.5 * (sBestPrev - sBestNext) / den, -0.5, 0.5);
+                    }
+                    pos = double(bestC) + frac + refFrac;
+                }
+                // Poor match (e.g. a consonant inside a voiced run): start a fresh run.
             }
-            if (hi >= n - 1) return;
-            int64_t bestPos = lo;
-            float best = -1e30f;
-            for (int64_t i = lo; i <= hi; ++i) {
-                float v = peak[i & ringMask];
-                if (pred >= 0) v -= std::fabs(v) * 0.3f * float(std::fabs(i - pred) / (0.25 * period));
-                if (v > best) { best = v; bestPos = i; }
+            if (pos < 0) {
+                const int64_t lo = (int64_t)std::ceil(markRun ? lastMark + 0.5 * period : markCursor);
+                const int64_t hi = lo + (int64_t)period;
+                if (hi + 1 >= n) return;
+                int64_t bestPos = lo;
+                float best = -1e30f;
+                for (int64_t i = lo; i <= hi; ++i) {
+                    const float v = peak[i & ringMask];
+                    if (v > best) { best = v; bestPos = i; }
+                }
+                double frac = 0;
+                const float a = peak[(bestPos - 1) & ringMask], c = peak[(bestPos + 1) & ringMask];
+                const float den = a - 2 * best + c;
+                if (bestPos > lo && bestPos < hi && den < -1e-12f) frac = std::clamp(0.5 * (a - c) / den, -0.5, 0.5);
+                pos = double(bestPos) + frac;
             }
             Mark& mk = marks[markCount % kMarkRing];
-            mk.pos = bestPos;
+            mk.pos = pos;
             mk.period = float(period);
             ++markCount;
-            lastMark = bestPos;
+            lastMark = pos;
             markRun = true;
-            markCursor = double(bestPos) + period;
+            markCursor = pos + period;
         }
     }
 
@@ -506,12 +545,12 @@ struct PitchTune {
     const Mark* nearestMark(double t, double period) {
         const int64_t oldest = std::max<int64_t>(0, markCount - kMarkRing + 1);
         if (markSearch < oldest) markSearch = oldest;
-        while (markSearch + 1 < markCount && double(marks[(markSearch + 1) % kMarkRing].pos) <= t) ++markSearch;
+        while (markSearch + 1 < markCount && marks[(markSearch + 1) % kMarkRing].pos <= t) ++markSearch;
         const Mark* best = nullptr;
         double bestD = 0.6 * period;
         for (int64_t k = markSearch; k < std::min(markCount, markSearch + 2); ++k) {
             const Mark& m = marks[k % kMarkRing];
-            const double d = std::fabs(double(m.pos) - t);
+            const double d = std::fabs(m.pos - t);
             if (d <= bestD) { bestD = d; best = &m; }
         }
         return best;
@@ -539,7 +578,7 @@ struct PitchTune {
             phi = (P(PT_FORMANT_PRESERVE) >= 0.5f ? 1.0 : r) * throat;
             hs = pa / r;
             L = std::max(pa / phi, hs);
-            ta = double(mk->pos);
+            ta = mk->pos;
         } else {
             phi = throat;
             hs = unvoicedHop;
