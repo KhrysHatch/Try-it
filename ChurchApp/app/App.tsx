@@ -12,6 +12,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors, TextScaleProvider, useFontSize } from './src/theme';
 import { AuthProvider, useAuth } from './src/services/auth';
 import { registerForPush } from './src/services/notifications';
+import { onOpenRequest, refreshWebPush, registerServiceWorker } from './src/services/webPush';
 import { navigationRef, RootStackParamList } from './src/navigation';
 import { Loading } from './src/components/ui';
 
@@ -34,6 +35,7 @@ import NewChannelScreen from './src/screens/admin/NewChannelScreen';
 import GroupScreen from './src/screens/GroupScreen';
 import JoinRequestsScreen from './src/screens/admin/JoinRequestsScreen';
 import PreviewBanner from './src/components/PreviewBanner';
+import InstallHelpScreen from './src/screens/InstallHelpScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator();
@@ -81,8 +83,31 @@ function Root() {
 
   // Register this phone for push once signed in.
   useEffect(() => {
-    if (user) registerForPush(user.uid).catch((e) => console.warn('Push registration failed', e));
+    if (!user) return;
+    if (Platform.OS === 'web') refreshWebPush(user.uid);
+    else registerForPush(user.uid).catch((e) => console.warn('Push registration failed', e));
   }, [user]);
+
+  // Website: the notification helper, and opening the right screen when a notification is tapped
+  // (the helper opens "/?event=…", or messages an app that is already open).
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    registerServiceWorker();
+    const openUrl = (url: string, tries = 0) => {
+      const eventId = new URL(url, window.location.origin).searchParams.get('event');
+      if (!eventId) return;
+      if (!navigationRef.isReady()) {
+        if (tries < 50) setTimeout(() => openUrl(url, tries + 1), 200);
+        return;
+      }
+      navigationRef.navigate('EventDetail', { eventId });
+    };
+    if (window.location.search.includes('event=')) {
+      openUrl(window.location.href);
+      window.history.replaceState(null, '', '/');
+    }
+    return onOpenRequest((url) => openUrl(url));
+  }, []);
 
   // Tapping a reminder opens that event; tapping an announcement opens Home.
   useEffect(() => {
@@ -133,6 +158,7 @@ function Root() {
     >
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
+      <Stack.Screen name="InstallHelp" component={InstallHelpScreen} options={{ title: 'Add to Your Phone' }} />
       <Stack.Screen name="Channel" component={ChannelScreen} options={({ route }) => ({ title: route.params.name })} />
       <Stack.Screen name="Group" component={GroupScreen} options={{ title: 'Group' }} />
       {(isAdmin || isLeader) && (

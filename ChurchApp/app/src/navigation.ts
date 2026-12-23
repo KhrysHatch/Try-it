@@ -13,6 +13,7 @@ export type RootStackParamList = {
   NewChannel: undefined;
   Group: { groupId: string };
   JoinRequests: undefined;
+  InstallHelp: undefined;
 };
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();

@@ -1,5 +1,6 @@
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
 import { randomUUID } from 'node:crypto';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { DocumentSnapshot, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
@@ -62,10 +63,14 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
     ? await db.getAll(...eligible.map((u) => db.doc(`users/${u.id}/private/info`)))
     : [];
   const tokenOwner = new Map<string, string>();
+  const webOwner = new Map<string, string>(); // installed website ("PWA") on a phone or computer
   for (const p of privateDocs) {
     const uid = p.ref.parent.parent!.id;
     for (const t of (p.get('pushTokens') as string[] | undefined) ?? []) {
       if (Expo.isExpoPushToken(t)) tokenOwner.set(t, uid);
+    }
+    for (const t of (p.get('webPushTokens') as string[] | undefined) ?? []) {
+      if (typeof t === 'string' && t) webOwner.set(t, uid);
     }
   }
 
@@ -93,7 +98,48 @@ async function deliver(doc: DocumentSnapshot): Promise<number> {
       }
     });
   }
-  return messages.length;
+  const webSent = await sendWeb(n, doc.id, image, webOwner);
+  return messages.length + webSent;
+}
+
+/** Errors meaning the browser token is gone for good (site uninstalled, permission revoked). */
+const DEAD_WEB_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
+
+/**
+ * Website notifications go through Firebase Cloud Messaging as data messages; the site's
+ * helper (app/public/sw.js) shows them and opens the event when tapped.
+ */
+async function sendWeb(n: FirebaseFirestore.DocumentData, id: string, image: string | undefined, owners: Map<string, string>) {
+  const tokens = [...owners.keys()];
+  if (!tokens.length) return 0;
+  const data: Record<string, string> = {
+    title: String(n.title ?? ''),
+    body: String(n.body ?? ''),
+    url: n.eventId ? `/?event=${encodeURIComponent(String(n.eventId))}` : '/',
+    tag: id,
+  };
+  if (image) data.image = image;
+  let sent = 0;
+  for (let i = 0; i < tokens.length; i += 500) {
+    const chunk = tokens.slice(i, i + 500);
+    try {
+      const res = await getMessaging().sendEachForMulticast({
+        tokens: chunk,
+        webpush: { data, headers: { Urgency: 'high', TTL: String(24 * 3600) } },
+      });
+      res.responses.forEach((r, j) => {
+        if (r.success) return void sent++;
+        if (DEAD_WEB_TOKEN.has(r.error?.code ?? '')) {
+          const uid = owners.get(chunk[j]);
+          if (uid) db.doc(`users/${uid}/private/info`).update({ webPushTokens: FieldValue.arrayRemove(chunk[j]) }).catch(() => {});
+        }
+      });
+    } catch (err) {
+      // Phone-app pushes already went out; don't fail the whole send over the website.
+      logger.error('Web push failed', { id, err });
+    }
+  }
+  return sent;
 }
 
 /**

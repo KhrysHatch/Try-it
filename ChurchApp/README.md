@@ -52,8 +52,30 @@ accounts, data and permissions everywhere. There is no separate admin site to ke
 * **"Preview as a member"** (*Me → Preview as a member*) shows the app as a regular member sees it, with or
   without certain groups, or as someone still waiting for approval. A purple banner stays on top until you tap
   *Exit*. It only changes what *you see*; anything you do still counts as you.
-* **Web differences:** push notifications go to the phone app (the website shows announcements on its Home
-  page); dialogs use the browser's own OK/Cancel boxes; dates use the browser's date picker.
+* **Web differences:** dialogs use the browser's own OK/Cancel boxes; dates use the browser's date picker.
+
+### Installable website ("PWA") — a stand-in until the App Store
+
+The website can be added to a phone's home screen, where it gets its own St. Luke icon, opens full-screen
+like an app, and can receive the same reminders and announcements as the phone apps.
+
+* **Add to Your Phone** guide (*Me → Add St. Luke to Your Phone*, a banner on Home, and a button on the
+  sign-in screen on phones) with big numbered steps for iPhone, Android and computers. Android/desktop Chrome
+  also get a one-tap *Install* button.
+* **Turn On Notifications** button (Home and *Me*). Browsers only ask after a tap, so it is never automatic.
+  Its card explains each case: on, blocked in settings, not supported, or (iPhone) "add to Home Screen first".
+* **iPhone limits:** Apple only sends web notifications to sites added to the Home Screen, on iOS 16.4 or
+  later, after the person taps Allow. The Home Screen app keeps its own sign-in, separate from Safari.
+* **How it works:** `app/public/manifest.webmanifest` (name, colours, icons), `app/public/sw.js` (shows
+  notifications and opens the event when tapped), `app/src/services/webPush.web.ts` (install and permission).
+  Browser tokens are saved privately next to phone push tokens; the server sends to both through Firebase
+  Cloud Messaging. Tapping a reminder opens that event.
+* **Icons** in `app/public/icons/` are placeholders (white cross, "ST. LUKE", black background). Replace them
+  with the church logo at the same sizes; keep the logo inside the middle 66% of `maskable-512.png`.
+
+| | | | |
+|---|---|---|---|
+| ![](docs/screenshots/51-iphone-home-banner.png) | ![](docs/screenshots/50-iphone-signin-steps.png) | ![](docs/screenshots/53-android-install-help.png) | ![](docs/screenshots/52-iphone-me-notifications.png) |
 
 ## Who can do what
 
@@ -179,7 +201,11 @@ functions require it. For a congregation-sized app the cost is typically $0–2/
    rather than Expo Go.
 8. **First admin** — sign in with a number listed in `BOOTSTRAP_ADMINS`. (Or, in the Firestore console, set
    `role` to `admin` and `status` to `active` on your `users/<id>` document.)
-9. **Website** — `firebase deploy --only hosting` builds and publishes it (at `https://<project>.web.app`;
+9. **Website notifications** — Firebase console → *Project settings → Cloud Messaging → Web Push
+   certificates → Generate key pair*. Put the key in `app/.env` as `EXPO_PUBLIC_FIREBASE_VAPID_KEY=…` (it is a
+   public key, safe in the app). Without it the website works but the *Turn On Notifications* card says
+   notifications aren't supported.
+   **Website** — `firebase deploy --only hosting` builds and publishes it (at `https://<project>.web.app`;
    you can connect your own address such as `app.yourchurch.org` under *Hosting → Add custom domain*).
    In Firebase console → *Authentication → Settings → Authorized domains*, add that custom domain if you use one.
 10. **Set up groups and rooms** — *Me → Groups* to create groups; *Me → Members & Approvals* to put people in

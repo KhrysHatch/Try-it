@@ -38,7 +38,10 @@
       "bundler": "metro",
       "output": "single",
       "name": "St. Luke Worship & Word Church",
-      "shortName": "St. Luke"
+      "shortName": "St. Luke",
+      "themeColor": "#1F3A5F",
+      "backgroundColor": "#FBF8F3",
+      "description": "Calendar, announcements, chat rooms and sermons for St. Luke Worship & Word Church."
     }
   }
 }

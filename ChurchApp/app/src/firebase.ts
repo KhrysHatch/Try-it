@@ -7,7 +7,7 @@ import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { firebaseConfig } from './config';
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 // Keep people signed in between visits — important for members who struggle with logins.
 // Phones: AsyncStorage (getReactNativePersistence ships in Firebase's React Native build

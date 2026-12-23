@@ -13,6 +13,8 @@ import { auth, functions } from '../firebase';
 import { CHURCH } from '../config';
 import { colors } from '../theme';
 import { AppText, BigButton, Field, SafeScreen, Screen } from '../components/ui';
+import InstallSteps from '../components/InstallSteps';
+import { deviceKind, isInstalled } from '../services/webPush';
 
 type Step = 'phone' | 'code' | 'email';
 
@@ -25,6 +27,10 @@ export default function LoginScreen() {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showInstall, setShowInstall] = useState(false);
+  // Website on a phone: suggest adding it to the home screen before signing in
+  // (an iPhone keeps the home-screen app signed in separately from Safari).
+  const offerInstall = Platform.OS === 'web' && !isInstalled() && deviceKind() !== 'computer';
 
   async function sendCode() {
     if (phone.replace(/\D/g, '').length < 10) {
@@ -113,6 +119,19 @@ export default function LoginScreen() {
           )}
 
           {step === 'email' && <EmailSignIn onBack={() => setStep('phone')} />}
+
+          {offerInstall && (
+            <>
+              <BigButton
+                variant="secondary"
+                icon="phone-portrait-outline"
+                label={showInstall ? 'Hide the steps' : 'Add St. Luke to your phone first'}
+                onPress={() => setShowInstall(!showInstall)}
+                style={{ marginTop: 20 }}
+              />
+              {showInstall && <InstallSteps />}
+            </>
+          )}
 
           <AppText variant="caption" color={colors.muted} style={{ textAlign: 'center', marginTop: 24 }}>
             Need help? Call the church office at {CHURCH.officePhone}.

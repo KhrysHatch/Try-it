@@ -132,6 +132,9 @@ test('phone numbers and push tokens are private to the person and admins', async
   // A member can add a push token but cannot change their verified phone number.
   await assertSucceeds(setDoc(doc(db('member'), 'users/member/private/info'), { pushTokens: ['ExponentPushToken[x]'] }, { merge: true }));
   await assertFails(setDoc(doc(db('member'), 'users/member/private/info'), { phoneNumber: '+15550001111' }, { merge: true }));
+  // Website notifications: the installed site saves its browser token the same way, only on its own profile.
+  await assertSucceeds(setDoc(doc(db('member'), 'users/member/private/info'), { webPushTokens: ['browser-token-1'] }, { merge: true }));
+  await assertFails(setDoc(doc(db('member'), 'users/singer/private/info'), { webPushTokens: ['browser-token-2'] }, { merge: true }));
 });
 
 // ── Chat ──

@@ -1,6 +1,6 @@
 import { showAlert } from '../services/dialog';
 import React from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { signOut } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useNavigation } from '@react-navigation/native';
@@ -14,6 +14,8 @@ import { useGroups } from '../services/data';
 import { useMyRequests, usePendingRequests } from '../services/joinRequests';
 import JoinButton from './JoinButton';
 import PreviewSetup from './admin/PreviewSetup';
+import WebPushCard from '../components/WebPushCard';
+import { isInstalled } from '../services/webPush';
 import type { RootStackParamList } from '../navigation';
 
 export default function SettingsScreen() {
@@ -45,6 +47,10 @@ export default function SettingsScreen() {
       <AppText color={colors.muted}>This is how big the words will look.</AppText>
 
       <SectionTitle>Notifications</SectionTitle>
+      <WebPushCard />
+      {Platform.OS === 'web' && !isInstalled() && (
+        <MenuRow icon="phone-portrait-outline" label="Add St. Luke to Your Phone" detail="Open it like an app, with its own icon" onPress={() => nav.navigate('InstallHelp')} />
+      )}
       <ToggleRow
         label="Event reminders"
         detail="Announcements from the church always come through."

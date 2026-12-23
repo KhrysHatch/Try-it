@@ -10,6 +10,8 @@ import { useAuth } from '../services/auth';
 import { formatDateTime, formatEventWhen } from '../services/format';
 import type { RootStackParamList } from '../navigation';
 import Attachments from '../components/Attachments';
+import InstallBanner from '../components/InstallBanner';
+import WebPushCard from '../components/WebPushCard';
 
 export default function HomeScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -44,6 +46,8 @@ export default function HomeScreen() {
           </AppText>
         </Card>
       )}
+      <InstallBanner />
+      <WebPushCard compact />
 
       <View style={{ marginTop: 16 }}>
         <BigButton icon="radio-outline" label="Watch Live Service" onPress={() => Linking.openURL(CHURCH.youtubeLiveUrl)} />

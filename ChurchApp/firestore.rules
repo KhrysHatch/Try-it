@@ -96,7 +96,7 @@ service cloud.firestore {
       match /private/{docId} {
         allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
         allow create, update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['pushTokens', 'email', 'phoneNumber'])
+          && request.resource.data.keys().hasOnly(['pushTokens', 'webPushTokens', 'email', 'phoneNumber'])
           && request.resource.data.get('email', null) == request.auth.token.get('email', null)
           // the phone number is written by the server after the text code is checked
           && request.resource.data.get('phoneNumber', null) == (resource == null ? null : resource.data.get('phoneNumber', null));
